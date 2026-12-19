@@ -10,10 +10,16 @@ export interface TeamPlan {
   viable: boolean
 }
 
+export interface AbyssLineup {
+  first: TeamPlan
+  second: TeamPlan
+  score: number
+  viable: boolean
+}
+
 export interface AbyssFloorPlan {
   floor: number
-  first: TeamPlan[]
-  second: TeamPlan[]
+  lineups: AbyssLineup[]
   warnings: string[]
 }
 
@@ -437,6 +443,33 @@ function withRotations(teams: TeamPlan[], scene: string) {
   return teams.map((team) => ({ ...team, notes: rotationNotes(team.members, scene) }))
 }
 
+function overlaps(first: TeamPlan, second: TeamPlan) {
+  const used = new Set(first.members.map((item) => item.id))
+  return second.members.some((item) => used.has(item.id))
+}
+
+function lineupKey(first: TeamPlan, second: TeamPlan) {
+  return `${teamKey(first.members)}::${teamKey(second.members)}`
+}
+
+function pairLineups(firstTeams: TeamPlan[], secondTeams: TeamPlan[]) {
+  const found = new Map<string, AbyssLineup>()
+  firstTeams.forEach((first) => {
+    secondTeams.forEach((second) => {
+      if (overlaps(first, second)) return
+      const key = lineupKey(first, second)
+      if (found.has(key)) return
+      found.set(key, {
+        first,
+        second,
+        score: first.score + second.score,
+        viable: first.viable && second.viable && first.members.length === 4 && second.members.length === 4,
+      })
+    })
+  })
+  return [...found.values()].sort((a, b) => Number(b.viable) - Number(a.viable) || b.score - a.score)
+}
+
 function planFloorTeams(
   ownedIds: string[],
   floor: number,
@@ -452,11 +485,38 @@ function planFloorTeams(
   const owned = ownedIds.map((id) => CHARACTER_BY_ID[id]).filter(Boolean)
   const first = withRotations(listViableTeams(owned, firstTemplates, firstFits, firstFallback), firstScene)
   const second = withRotations(listViableTeams(owned, secondTemplates, secondFits, secondFallback), secondScene)
+  let lineups = pairLineups(first, second)
+  if (lineups.length === 0) {
+    const remain = owned.filter((item) => !firstFallback.members.some((member) => member.id === item.id))
+    const secondFromRemain = withRotations(
+      listViableTeams(remain, secondTemplates, secondFits, secondFallback),
+      secondScene,
+    )
+    lineups = pairLineups(withRotations([firstFallback], firstScene), secondFromRemain)
+  }
+  if (lineups.length === 0) {
+    const remain = owned.filter((item) => !firstFallback.members.some((member) => member.id === item.id))
+    const secondRemain = remain.length > 0 ? remain : owned
+    const secondTeam = greedyTeam(
+      secondRemain,
+      new Set(),
+      (item) => item.power,
+      secondFallback.name,
+      secondFallback.notes,
+    )
+    lineups = [
+      {
+        first: withRotations([firstFallback], firstScene)[0],
+        second: withRotations([secondTeam], secondScene)[0],
+        score: firstFallback.score + secondTeam.score,
+        viable: false,
+      },
+    ]
+  }
   const warnings: string[] = []
   if (owned.length < 8) warnings.push(`第${floor}层满星需要上下半各4人且不能重复，当前勾选不足8人。`)
-  if (!first.some((team) => team.viable)) warnings.push(`第${floor}层上半还没有凑齐可打满星的队伍。`)
-  if (!second.some((team) => team.viable)) warnings.push(`第${floor}层下半还没有凑齐可打满星的队伍。`)
-  return { floor, first, second, warnings }
+  if (!lineups.some((lineup) => lineup.viable)) warnings.push(`第${floor}层还没有凑齐上下半角色不重复的满星阵容。`)
+  return { floor, lineups, warnings }
 }
 
 export function planAbyss(ownedIds: string[]): AbyssPlan {

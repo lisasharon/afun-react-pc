@@ -73,6 +73,50 @@ function TeamList({ teams, label }: { teams: TeamPlan[]; label: string }) {
   )
 }
 
+function LineupList({
+  lineups,
+  floor,
+}: {
+  lineups: { first: TeamPlan; second: TeamPlan; viable: boolean }[]
+  floor: number
+}) {
+  const [visible, setVisible] = useState(20)
+  const shown = lineups.slice(0, visible)
+  return (
+    <div className="team-list">
+      {shown.map((lineup, index) => (
+        <LineupCard
+          key={`${floor}-${lineup.first.members.map((member) => member.id).join('-')}-${lineup.second.members.map((member) => member.id).join('-')}`}
+          lineup={lineup}
+          floor={floor}
+          index={index}
+        />
+      ))}
+      {visible < lineups.length && (
+        <button type="button" className="ghost" onClick={() => setVisible((count) => count + 20)}>
+          再显示20套完整阵容
+        </button>
+      )}
+    </div>
+  )
+}
+
+function LineupCard({ lineup, floor, index }: { lineup: { first: TeamPlan; second: TeamPlan; viable: boolean }; floor: number; index: number }) {
+  return (
+    <article className="lineup-card">
+      <header>
+        <p className="eyebrow">第{floor}层完整阵容 {index + 1}</p>
+        <h3>上半 + 下半</h3>
+        <span className={lineup.viable ? 'badge ok' : 'badge warn'}>{lineup.viable ? '可打满星' : '过渡配置'}</span>
+      </header>
+      <div className="lineup-halves">
+        <TeamCard team={lineup.first} label={`第${floor}层上半`} />
+        <TeamCard team={lineup.second} label={`第${floor}层下半`} />
+      </div>
+    </article>
+  )
+}
+
 export default function App() {
   const [owned, setOwned] = useState<string[]>(() => loadOwned())
   const [query, setQuery] = useState('')
@@ -436,14 +480,19 @@ export default function App() {
                     ))}
                   </ul>
                 )}
-                <p>上下半角色不能重复。下面列出当前勾选能组成的全部满星队伍，请各选一队且成员不重叠。</p>
-                {abyss.floors.map((floor) => (
-                  <div key={floor.floor} className="floor-plan">
-                    <h3>第{floor.floor}层</h3>
-                    <TeamList teams={floor.first} label={`第${floor.floor}层上半`} />
-                    <TeamList teams={floor.second} label={`第${floor.floor}层下半`} />
-                  </div>
-                ))}
+                <p>每套阵容都同时给出上半和下半，同一角色不会出现在两队里。</p>
+                {abyss.floors.map((floor) => {
+                  const viableCount = floor.lineups.filter((lineup) => lineup.viable).length
+                  return (
+                    <div key={floor.floor} className="floor-plan">
+                      <h3>
+                        第{floor.floor}层
+                        {viableCount > 0 ? ` · 共 ${viableCount} 套可打满星` : ' · 暂无满星阵容'}
+                      </h3>
+                      <LineupList lineups={floor.lineups} floor={floor.floor} />
+                    </div>
+                  )
+                })}
               </div>
             )}
           </article>

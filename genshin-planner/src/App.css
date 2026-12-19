@@ -225,9 +225,33 @@ button {
   line-height: 1.6;
 }
 
-.half-plan h4 {
+.half-plan h4, .lineup-card h3 {
   margin: 16px 0 0;
   font-family: "Noto Serif SC", "Songti SC", serif;
+}
+
+.lineup-card {
+  padding: 16px;
+  background: rgba(16, 22, 34, 0.88);
+  border: 1px solid rgba(232, 214, 170, 0.16);
+  border-radius: 20px;
+}
+
+.lineup-card header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.lineup-halves {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.lineup-card .team-card {
+  margin-top: 0;
 }
 
 .team-list {
