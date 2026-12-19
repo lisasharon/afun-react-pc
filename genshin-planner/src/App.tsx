@@ -82,6 +82,8 @@ export default function App() {
   const [abyssOpen, setAbyssOpen] = useState(false)
   const [theaterOpen, setTheaterOpen] = useState(false)
   const [rosterOpen, setRosterOpen] = useState(true)
+  const [abyssTeamsOpen, setAbyssTeamsOpen] = useState(true)
+  const [theaterTeamsOpen, setTheaterTeamsOpen] = useState(true)
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(owned))
@@ -293,7 +295,6 @@ export default function App() {
                 剧诗使用开幕试用
               </label>
               <button type="button" className="ghost" onClick={() => setOwned([])}>清空</button>
-              <button type="button" className="primary" onClick={() => setGenerated(true)}>生成满星配队</button>
             </div>
 
             {ELEMENTS.map((element) => {
@@ -337,6 +338,19 @@ export default function App() {
             })}
           </div>
         )}
+        <div className="generate-bar">
+          <button
+            type="button"
+            className="primary"
+            onClick={() => {
+              setGenerated(true)
+              setAbyssTeamsOpen(true)
+              setTheaterTeamsOpen(true)
+            }}
+          >
+            生成满星配队
+          </button>
+        </div>
       </section>
 
       <section className="panel stats-panel">
@@ -366,46 +380,76 @@ export default function App() {
       {generated && abyss && theater && (
         <section className="results">
           <article className="panel">
-            <h2>深境螺旋推荐</h2>
-            {abyss.warnings.length > 0 && (
-              <ul className="warnings">
-                {abyss.warnings.map((warning) => (
-                  <li key={warning}>{warning}</li>
+            <div className="panel-head">
+              <h2>深境螺旋推荐</h2>
+              <button
+                type="button"
+                className="ghost fold-toggle"
+                aria-expanded={abyssTeamsOpen}
+                aria-controls="abyss-teams"
+                onClick={() => setAbyssTeamsOpen((open) => !open)}
+              >
+                {abyssTeamsOpen ? '收起' : '展开'}
+              </button>
+            </div>
+            {abyssTeamsOpen && (
+              <div id="abyss-teams" className="panel-body">
+                {abyss.warnings.length > 0 && (
+                  <ul className="warnings">
+                    {abyss.warnings.map((warning) => (
+                      <li key={warning}>{warning}</li>
+                    ))}
+                  </ul>
+                )}
+                <p>上下半角色不能重复。下面列出当前勾选能组成的全部满星队伍，请各选一队且成员不重叠。</p>
+                {abyss.floors.map((floor) => (
+                  <div key={floor.floor} className="floor-plan">
+                    <h3>第{floor.floor}层</h3>
+                    <TeamList teams={floor.first} label={`第${floor.floor}层上半`} />
+                    <TeamList teams={floor.second} label={`第${floor.floor}层下半`} />
+                  </div>
                 ))}
-              </ul>
-            )}
-            <p>上下半角色不能重复。下面列出当前勾选能组成的全部满星队伍，请各选一队且成员不重叠。</p>
-            {abyss.floors.map((floor) => (
-              <div key={floor.floor} className="floor-plan">
-                <h3>第{floor.floor}层</h3>
-                <TeamList teams={floor.first} label={`第${floor.floor}层上半`} />
-                <TeamList teams={floor.second} label={`第${floor.floor}层下半`} />
               </div>
-            ))}
+            )}
           </article>
 
           <article className="panel">
-            <h2>幻想真境剧诗推荐</h2>
-            <p>
-              已持有且可上场 {theater.ownedEligible.length} 人
-              {useOpeningTrials ? `，计入开幕试用后共 ${theater.eligible.length} 人` : ''}。
-            </p>
-            {theater.missingOpening.length > 0 && useOpeningTrials && (
-              <p>未持有的开幕角色将按试用处理：{theater.missingOpening.map((item) => item.name).join('、')}。</p>
-            )}
-            {theater.warnings.length > 0 && (
-              <ul className="warnings">
-                {theater.warnings.map((warning) => (
-                  <li key={warning}>{warning}</li>
-                ))}
-              </ul>
-            )}
-            <p>每位角色有2点活力。下面按幕列出当前可上场角色能组成的全部满星队伍，实战里再按活力挑选。</p>
-            <div className="act-plans">
-              {theater.acts.map((act) => (
-                <TeamList key={act.name} teams={act.teams} label={`${act.name} · ${act.boss}`} />
-              ))}
+            <div className="panel-head">
+              <h2>幻想真境剧诗推荐</h2>
+              <button
+                type="button"
+                className="ghost fold-toggle"
+                aria-expanded={theaterTeamsOpen}
+                aria-controls="theater-teams"
+                onClick={() => setTheaterTeamsOpen((open) => !open)}
+              >
+                {theaterTeamsOpen ? '收起' : '展开'}
+              </button>
             </div>
+            {theaterTeamsOpen && (
+              <div id="theater-teams" className="panel-body">
+                <p>
+                  已持有且可上场 {theater.ownedEligible.length} 人
+                  {useOpeningTrials ? `，计入开幕试用后共 ${theater.eligible.length} 人` : ''}。
+                </p>
+                {theater.missingOpening.length > 0 && useOpeningTrials && (
+                  <p>未持有的开幕角色将按试用处理：{theater.missingOpening.map((item) => item.name).join('、')}。</p>
+                )}
+                {theater.warnings.length > 0 && (
+                  <ul className="warnings">
+                    {theater.warnings.map((warning) => (
+                      <li key={warning}>{warning}</li>
+                    ))}
+                  </ul>
+                )}
+                <p>每位角色有2点活力。下面按幕列出当前可上场角色能组成的全部满星队伍，实战里再按活力挑选。</p>
+                <div className="act-plans">
+                  {theater.acts.map((act) => (
+                    <TeamList key={act.name} teams={act.teams} label={`${act.name} · ${act.boss}`} />
+                  ))}
+                </div>
+              </div>
+            )}
           </article>
         </section>
       )}

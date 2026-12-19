@@ -105,6 +105,12 @@
   margin-bottom: 4px;
 }
 
+.generate-bar {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 20px;
+}
+
 input[type="text"], .toolbar input[type="text"], .toolbar input:not([type="checkbox"]) {
   min-width: 180px;
   border: 1px solid rgba(232, 214, 170, 0.24);
