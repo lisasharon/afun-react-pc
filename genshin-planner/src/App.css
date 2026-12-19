@@ -45,6 +45,23 @@
   font-size: 14px;
 }
 
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.fold-toggle {
+  flex: none;
+  padding: 6px 12px;
+  font-size: 13px;
+}
+
+.panel-body {
+  margin-top: 12px;
+}
+
 .season-grid, .team-grid, .results {
   display: grid;
   gap: 16px;

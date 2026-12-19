@@ -68,6 +68,8 @@ export default function App() {
   const [onlyOwned, setOnlyOwned] = useState(false)
   const [useOpeningTrials, setUseOpeningTrials] = useState(true)
   const [generated, setGenerated] = useState(false)
+  const [abyssOpen, setAbyssOpen] = useState(false)
+  const [theaterOpen, setTheaterOpen] = useState(false)
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(owned))
@@ -148,56 +150,86 @@ export default function App() {
       <section className="season-grid">
         <article className="panel">
           <p className="eyebrow">{ABYSS.version}</p>
-          <h2>{ABYSS.title}</h2>
-          <p>{ABYSS.blessing.name}：{ABYSS.blessing.text}</p>
-          <div className="floor-list">
-            {ABYSS.floors.map((floor) => (
-              <details key={floor.floor} open={floor.floor >= 11}>
-                <summary>第{floor.floor}层 · {floor.disorder}</summary>
-                <ul>
-                  {floor.chambers.map((chamber) => (
-                    <li key={chamber.name}>
-                      <strong>{chamber.name}</strong>
-                      <span>上半：{chamber.first}</span>
-                      <span>下半：{chamber.second}</span>
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            ))}
+          <div className="panel-head">
+            <h2>{ABYSS.title}</h2>
+            <button
+              type="button"
+              className="ghost fold-toggle"
+              aria-expanded={abyssOpen}
+              aria-controls="abyss-details"
+              onClick={() => setAbyssOpen((open) => !open)}
+            >
+              {abyssOpen ? '收起' : '展开'}
+            </button>
           </div>
+          {abyssOpen && (
+            <div id="abyss-details" className="panel-body">
+              <p>{ABYSS.blessing.name}：{ABYSS.blessing.text}</p>
+              <div className="floor-list">
+                {ABYSS.floors.map((floor) => (
+                  <details key={floor.floor} open={floor.floor >= 11}>
+                    <summary>第{floor.floor}层 · {floor.disorder}</summary>
+                    <ul>
+                      {floor.chambers.map((chamber) => (
+                        <li key={chamber.name}>
+                          <strong>{chamber.name}</strong>
+                          <span>上半：{chamber.first}</span>
+                          <span>下半：{chamber.second}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                ))}
+              </div>
+            </div>
+          )}
         </article>
 
         <article className="panel">
           <p className="eyebrow">限定火、水、岩</p>
-          <h2>{THEATER.title}</h2>
-          <ul className="notes">
-            {THEATER.rules.map((rule) => (
-              <li key={rule}>{rule}</li>
-            ))}
-          </ul>
-          <div className="chip-row">
-            <span>开幕</span>
-            {THEATER.opening.map((id) => {
-              const character = CHARACTERS.find((item) => item.id === id)
-              return character ? <em key={id}>{character.name}</em> : null
-            })}
+          <div className="panel-head">
+            <h2>{THEATER.title}</h2>
+            <button
+              type="button"
+              className="ghost fold-toggle"
+              aria-expanded={theaterOpen}
+              aria-controls="theater-details"
+              onClick={() => setTheaterOpen((open) => !open)}
+            >
+              {theaterOpen ? '收起' : '展开'}
+            </button>
           </div>
-          <div className="chip-row">
-            <span>特邀</span>
-            {THEATER.guests.map((id) => {
-              const character = CHARACTERS.find((item) => item.id === id)
-              return character ? <em key={id}>{character.name}</em> : null
-            })}
-          </div>
-          <ul className="act-list">
-            {THEATER.acts.map((act) => (
-              <li key={act.name}>
-                <strong>{act.name} · {act.boss}</strong>
-                <span>{act.tip}</span>
-              </li>
-            ))}
-          </ul>
+          {theaterOpen && (
+            <div id="theater-details" className="panel-body">
+              <ul className="notes">
+                {THEATER.rules.map((rule) => (
+                  <li key={rule}>{rule}</li>
+                ))}
+              </ul>
+              <div className="chip-row">
+                <span>开幕</span>
+                {THEATER.opening.map((id) => {
+                  const character = CHARACTERS.find((item) => item.id === id)
+                  return character ? <em key={id}>{character.name}</em> : null
+                })}
+              </div>
+              <div className="chip-row">
+                <span>特邀</span>
+                {THEATER.guests.map((id) => {
+                  const character = CHARACTERS.find((item) => item.id === id)
+                  return character ? <em key={id}>{character.name}</em> : null
+                })}
+              </div>
+              <ul className="act-list">
+                {THEATER.acts.map((act) => (
+                  <li key={act.name}>
+                    <strong>{act.name} · {act.boss}</strong>
+                    <span>{act.tip}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </article>
       </section>
 
