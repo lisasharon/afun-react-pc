@@ -94,18 +94,35 @@ function LineupList({
   )
 }
 
+const LINEUP_LABELS = ['阵容一', '阵容二', '阵容三', '阵容四', '阵容五']
+
 function LineupCard({ lineup, floor, index }: { lineup: { first: TeamPlan; second: TeamPlan; viable: boolean }; floor: number; index: number }) {
+  const [open, setOpen] = useState(true)
+  const label = LINEUP_LABELS[index] ?? `阵容${index + 1}`
+  const detailsId = `floor-${floor}-lineup-${index + 1}`
   return (
     <article className="lineup-card">
-      <header>
-        <p className="eyebrow">第{floor}层完整阵容 {index + 1}</p>
-        <h3>上半 + 下半</h3>
-        <span className={lineup.viable ? 'badge ok' : 'badge warn'}>{lineup.viable ? '可打满星' : '过渡配置'}</span>
+      <header className="panel-head">
+        <div className="lineup-title">
+          <h3>{label}</h3>
+          <span className={lineup.viable ? 'badge ok' : 'badge warn'}>{lineup.viable ? '可打满星' : '过渡配置'}</span>
+        </div>
+        <button
+          type="button"
+          className="ghost fold-toggle"
+          aria-expanded={open}
+          aria-controls={detailsId}
+          onClick={() => setOpen((value) => !value)}
+        >
+          {open ? '收起' : '展开'}
+        </button>
       </header>
-      <div className="lineup-halves">
-        <TeamCard team={lineup.first} label={`第${floor}层上半`} />
-        <TeamCard team={lineup.second} label={`第${floor}层下半`} />
-      </div>
+      {open && (
+        <div id={detailsId} className="lineup-halves">
+          <TeamCard team={lineup.first} label={`第${floor}层上半`} />
+          <TeamCard team={lineup.second} label={`第${floor}层下半`} />
+        </div>
+      )}
     </article>
   )
 }
