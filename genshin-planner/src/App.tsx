@@ -332,6 +332,10 @@ export default function App() {
                 <section key={element.id} className="element-block">
                   <header>
                     <h3 style={{ color: element.color }}>{element.name}元素</h3>
+                    <span>{selectedCount} / {allIds.length}</span>
+                    <button type="button" className="ghost" onClick={() => toggleElement(element.id, selectedCount !== allIds.length)}>
+                      {selectedCount === allIds.length ? '取消本元素' : '全选本元素'}
+                    </button>
                     <button
                       type="button"
                       className="ghost fold-toggle"
@@ -340,10 +344,6 @@ export default function App() {
                       onClick={() => setElementOpen((current) => ({ ...current, [element.id]: !current[element.id] }))}
                     >
                       {open ? '收起' : '展开'}
-                    </button>
-                    <span>{selectedCount} / {allIds.length}</span>
-                    <button type="button" className="ghost" onClick={() => toggleElement(element.id, selectedCount !== allIds.length)}>
-                      {selectedCount === allIds.length ? '取消本元素' : '全选本元素'}
                     </button>
                   </header>
                   {open && (
