@@ -9,18 +9,39 @@ export interface TeamPlan {
   viable: boolean
 }
 
-export interface AbyssPlan {
+export interface AbyssFloorPlan {
+  floor: number
   first: TeamPlan
   second: TeamPlan
   warnings: string[]
+}
+
+export interface AbyssPlan {
+  floors: AbyssFloorPlan[]
+  warnings: string[]
+}
+
+export interface TheaterActPlan {
+  name: string
+  boss: string
+  tip: string
+  team: TeamPlan
 }
 
 export interface TheaterPlan {
   eligible: Character[]
   ownedEligible: Character[]
   missingOpening: Character[]
-  teams: TeamPlan[]
+  acts: TheaterActPlan[]
   warnings: string[]
+}
+
+export interface PullAdvice {
+  id: string
+  name: string
+  owned: boolean
+  priority: '建议抽取' | '可以观望' | '已经持有'
+  reason: string
 }
 
 interface Template {
@@ -170,6 +191,59 @@ const FIRST_HALF: Template[] = [
   },
 ]
 
+const FLOOR11_FIRST: Template[] = [
+  {
+    name: '冰伤星超导',
+    score: 40,
+    slots: [
+      ['anastasya', 'sandrone', 'skirk', 'wriothesley', 'ayaka', 'traveler-cryo'],
+      ['danica', 'odette', 'yae', 'fischl', 'alyosha', 'raiden'],
+      ['odette', 'citlali', 'shenhe', 'rosaria', 'layla'],
+      ['danica', 'diona', 'qiqi', 'kokomi', 'bennett', 'zhongli'],
+    ],
+    notes: ['第11层全队有冰伤加成。第2间上半先用雷打满霜夜灵嗣，再换冰系输出。'],
+    require: (members) =>
+      members.some((item) => item.element === 'cryo') && members.some((item) => item.element === 'electro'),
+  },
+  {
+    name: '丝柯克冻伤',
+    score: 32,
+    slots: [
+      ['skirk', 'ayaka', 'wriothesley', 'ganyu'],
+      ['escoffier', 'furina', 'shenhe', 'mona'],
+      ['furina', 'xingqiu', 'yelan', 'mona'],
+      ['escoffier', 'charlotte', 'diona', 'kokomi', 'jean'],
+    ],
+    notes: ['冰队能吃第11层冰伤加成。第2间记得补一个雷元素角色破霜夜灵嗣。'],
+  },
+]
+
+const FLOOR11_SECOND: Template[] = [
+  {
+    name: '风伤扩散',
+    score: 38,
+    slots: [
+      ['varka', 'chasca', 'xiao', 'wanderer', 'heizou'],
+      ['faruzan', 'sucrose', 'kazuha', 'prune', 'xianyun'],
+      ['durin', 'xiangling', 'bennett', 'fischl', 'yae'],
+      ['bennett', 'zhongli', 'layla', 'xianyun', 'jean'],
+    ],
+    notes: ['第11层全队有风伤加成。第3间下半浊水幻灵免疫水伤，不要用水系主C。'],
+    require: (members) => members.some((item) => item.element === 'anemo'),
+  },
+  {
+    name: '火队蒸发',
+    score: 30,
+    slots: [
+      ['mavuika', 'arlecchino', 'hutao', 'lyney'],
+      ['xiangling', 'bennett', 'nicole', 'durin'],
+      ['xingqiu', 'yelan', 'furina', 'citlali'],
+      ['bennett', 'zhongli', 'thoma', 'xilonen'],
+    ],
+    notes: ['没有风系主C时，火队可以打浊水幻灵的蒸发。第2间圣骸兽建议留护盾。'],
+  },
+]
+
 const SECOND_HALF: Template[] = [
   {
     name: '法尔伽双火',
@@ -239,110 +313,139 @@ function bestTemplate(pool: Set<string>, used: Set<string>, templates: Template[
   return best
 }
 
-export function planAbyss(ownedIds: string[]): AbyssPlan {
-  const pool = ownedSet(ownedIds)
-  const owned = ownedIds.map((id) => CHARACTER_BY_ID[id]).filter(Boolean)
-  const warnings: string[] = []
-
-  const first = bestTemplate(pool, new Set(), FIRST_HALF)
-  const used = new Set(first?.members.map((item) => item.id) ?? [])
-  const second = bestTemplate(pool, used, SECOND_HALF)
-
-  const firstTeam =
-    first ??
-    greedyTeam(
-      owned,
-      new Set(),
-      (item) => item.power + (item.element === 'cryo' ? 3 : 0) + (item.tags.includes('stellar-conduct') ? 4 : 0),
-      '上半过渡队',
-      ['未凑齐完整星烁模板，已按冰、雷、生存位尽量拼出上半队伍。'],
-    )
-  firstTeam.members.forEach((item) => used.add(item.id))
-
-  const secondTeam =
-    second ??
-    greedyTeam(
-      owned,
-      used,
-      (item) =>
-        item.power +
-        (item.element === 'anemo' ? 4 : 0) +
-        (item.tags.includes('swirl') ? 3 : 0) +
-        (item.element === 'pyro' || item.element === 'electro' ? 2 : 0),
-      '下半过渡队',
-      ['未凑齐完整风扩模板，已尽量留下风系，以及火或雷。'],
-    )
-
-  if (owned.length < 8) warnings.push('深渊满星需要上下半各4人且不能重复，当前勾选不足8人。')
-  if (!firstTeam.viable) warnings.push('上半还缺主C或治疗/护盾，满星会比较吃练度。')
-  if (!secondTeam.viable) warnings.push('下半还缺主C或治疗/护盾，满星会比较吃练度。')
-  if (!firstTeam.members.some((item) => item.element === 'cryo')) {
-    warnings.push('上半没有冰元素，较难吃到本期星烁反应加成。')
-  }
-  if (!secondTeam.members.some((item) => item.element === 'anemo')) {
-    warnings.push('下半没有风元素，凛狼分身和场上风伤加成都会很难处理。')
-  }
-
-  return { first: firstTeam, second: secondTeam, warnings }
+function planHalf(
+  pool: Set<string>,
+  owned: Character[],
+  templates: Template[],
+  prefer: (item: Character) => number,
+  fallbackName: string,
+  fallbackNotes: string[],
+) {
+  const matched = bestTemplate(pool, new Set(), templates)
+  if (matched) return { team: matched, used: new Set(matched.members.map((item) => item.id)) }
+  const team = greedyTeam(owned, new Set(), prefer, fallbackName, fallbackNotes)
+  return { team, used: new Set(team.members.map((item) => item.id)) }
 }
 
-const THEATER_TEAMS: Template[] = [
-  {
-    name: '月结晶',
-    score: 40,
-    slots: [
-      ['zibai', 'navia', 'itto', 'ningguang', 'noelle'],
-      ['linnea', 'xilonen', 'albedo', 'chiori', 'gorou'],
-      ['columbina', 'furina', 'aino', 'xingqiu'],
-      ['illuga', 'zhongli', 'bennett', 'noelle'],
-    ],
-    notes: ['适合第8幕蕴光月守宫。叶洛亚是开幕角色，治疗也方便解开月守宫的茧。'],
-  },
-  {
-    name: '阿蕾奇诺蒸发',
-    score: 34,
-    slots: [
-      ['arlecchino', 'mavuika', 'hutao', 'lyney'],
-      ['xingqiu', 'yelan', 'furina'],
-      ['bennett', 'xiangling', 'nicole'],
-      ['zhongli', 'layla', 'thoma', 'xilonen'],
-    ],
-    notes: ['三位开幕角色可直接组成蒸发队，适合第10幕需要火元素的首领。'],
-  },
-  {
-    name: '玛薇卡超载',
-    score: 33,
-    slots: [
-      ['mavuika', 'arlecchino'],
-      ['iansan', 'chevreuse', 'bennett'],
-      ['bennett', 'nicole', 'xiangling'],
-      ['xilonen', 'zhongli', 'chevreuse', 'iansan'],
-    ],
-    notes: ['伊安珊是本期特邀。玛薇卡队建议留给第10幕。'],
-  },
-  {
-    name: '娜维娅结晶',
-    score: 30,
-    slots: [
-      ['navia', 'ningguang', 'itto'],
-      ['furina', 'bennett', 'xiangling', 'mavuika'],
-      ['xilonen', 'zhongli', 'albedo', 'chiori'],
-      ['bennett', 'noelle', 'gorou', 'illuga'],
-    ],
-    notes: ['岩伤适合第6幕破岩盾。娜维娅与芙宁娜都是开幕角色。'],
-  },
-  {
-    name: '那维莱特',
-    score: 29,
-    slots: [
-      ['neuvillette', 'mualani', 'ayato', 'tartaglia'],
-      ['furina', 'mona', 'yelan', 'xingqiu'],
-      ['xilonen', 'zhongli', 'kazuha'],
-      ['baizhu', 'kokomi', 'sigewinne', 'barbara'],
-    ],
-    notes: ['那维莱特的重击带芒性，适合第3幕场力发生装置。'],
-  },
-]
+function planFloor(
+  ownedIds: string[],
+  floor: number,
+  firstTemplates: Template[],
+  secondTemplates: Template[],
+  firstPrefer: (item: Character) => number,
+  secondPrefer: (item: Character) => number,
+  firstFallback: [string, string[]],
+  secondFallback: [string, string[]],
+): AbyssFloorPlan {
+  const pool = ownedSet(ownedIds)
+  const owned = ownedIds.map((id) => CHARACTER_BY_ID[id]).filter(Boolean)
+  const firstPlan = planHalf(pool, owned, firstTemplates, firstPrefer, firstFallback[0], firstFallback[1])
+  const remain = new Set([...pool].filter((id) => !firstPlan.used.has(id)))
+  const remainOwned = owned.filter((item) => !firstPlan.used.has(item.id))
+  const secondMatched = bestTemplate(remain, new Set(), secondTemplates)
+  const secondTeam =
+    secondMatched ??
+    greedyTeam(remainOwned, new Set(), secondPrefer, secondFallback[0], secondFallback[1])
+  const warnings: string[] = []
+  if (owned.length < 8) warnings.push(`第${floor}层满星需要上下半各4人且不能重复，当前勾选不足8人。`)
+  if (!firstPlan.team.viable) warnings.push(`第${floor}层上半还缺主C或治疗/护盾，满星会比较吃练度。`)
+  if (!secondTeam.viable) warnings.push(`第${floor}层下半还缺主C或治疗/护盾，满星会比较吃练度。`)
+  return { floor, first: firstPlan.team, second: secondTeam, warnings }
+}
+
+export function planAbyss(ownedIds: string[]): AbyssPlan {
+  const floor11 = planFloor(
+    ownedIds,
+    11,
+    FLOOR11_FIRST,
+    FLOOR11_SECOND,
+    (item) => item.power + (item.element === 'cryo' ? 4 : 0) + (item.element === 'electro' ? 2 : 0),
+    (item) =>
+      item.power +
+      (item.element === 'anemo' ? 4 : 0) +
+      (item.element === 'pyro' ? 2 : 0) -
+      (item.element === 'hydro' && item.roles.includes('dps') ? 3 : 0),
+    ['第11层上半过渡队', ['未凑齐冰雷模板，已按冰伤加成尽量拼出上半队伍。第2间仍需要雷元素。']],
+    ['第11层下半过渡队', ['未凑齐风伤模板，已尽量留下风系或火系。第3间不要用水系主C。']],
+  )
+  const floor12 = planFloor(
+    ownedIds,
+    12,
+    FIRST_HALF,
+    SECOND_HALF,
+    (item) => item.power + (item.element === 'cryo' ? 3 : 0) + (item.tags.includes('stellar-conduct') ? 4 : 0),
+    (item) =>
+      item.power +
+      (item.element === 'anemo' ? 4 : 0) +
+      (item.tags.includes('swirl') ? 3 : 0) +
+      (item.element === 'pyro' || item.element === 'electro' ? 2 : 0),
+    ['第12层上半过渡队', ['未凑齐完整星烁模板，已按冰、雷、生存位尽量拼出上半队伍。']],
+    ['第12层下半过渡队', ['未凑齐完整风扩模板，已尽量留下风系，以及火或雷。']],
+  )
+
+  const warnings = [...floor11.warnings, ...floor12.warnings]
+  if (!floor11.first.members.some((item) => item.element === 'electro')) {
+    warnings.push('第11层上半没有雷元素，第2间霜夜灵嗣会很难打开。')
+  }
+  if (floor11.second.members.some((item) => item.element === 'hydro' && item.roles.includes('dps'))) {
+    warnings.push('第11层下半有水系主C，第3间浊水幻灵免疫水伤，建议换人。')
+  }
+  if (!floor12.first.members.some((item) => item.element === 'cryo')) {
+    warnings.push('第12层上半没有冰元素，较难吃到本期星烁反应加成。')
+  }
+  if (!floor12.second.members.some((item) => item.element === 'anemo')) {
+    warnings.push('第12层下半没有风元素，凛狼分身和场上风伤加成都会很难处理。')
+  }
+
+  return { floors: [floor11, floor12], warnings }
+}
+
+function theaterScore(character: Character, prefer: string[]) {
+  let score = character.power
+  prefer.forEach((tag) => {
+    if (character.element === tag || character.tags.includes(tag) || character.weapon === '弓' && tag === 'bow' || character.weapon === '双手剑' && tag === 'claymore') {
+      score += 4
+    }
+    if (tag === 'heal' && character.roles.includes('healer')) score += 5
+    if (tag === 'shield' && character.roles.includes('shielder')) score += 5
+    if (tag === 'plunge' && character.tags.includes('plunge')) score += 4
+  })
+  if (character.roles.includes('dps')) score += 2
+  return score
+}
+
+function pickActTeam(eligible: Character[], stamina: Map<string, number>, prefer: string[], boss: boolean): TeamPlan {
+  const ranked = [...eligible].sort((a, b) => {
+    const staminaGap = Number((stamina.get(b.id) ?? 0) > 0) - Number((stamina.get(a.id) ?? 0) > 0)
+    return staminaGap || theaterScore(b, prefer) - theaterScore(a, prefer) || b.rarity - a.rarity
+  })
+  const members: Character[] = []
+  const take = (predicate: (item: Character) => boolean) => {
+    const found = ranked.find((item) => !members.includes(item) && predicate(item))
+    if (found) members.push(found)
+  }
+  take((item) => item.roles.includes('dps'))
+  if (prefer.includes('heal')) take((item) => item.roles.includes('healer'))
+  else take((item) => item.roles.includes('healer') || item.roles.includes('shielder'))
+  while (members.length < 4 && members.length < ranked.length) {
+    const next = ranked.find((item) => !members.includes(item))
+    if (!next) break
+    members.push(next)
+  }
+  const reused = members.some((item) => (stamina.get(item.id) ?? 0) <= 0)
+  members.forEach((item) => stamina.set(item.id, Math.max(0, (stamina.get(item.id) ?? 1) - 1)))
+  const complete = members.length === 4
+  const notes = ['从当前勾选且可上场的角色里，按本幕机制挑选。']
+  if (!complete) notes.push('可上场角色不足4人，先列出目前能用的角色。')
+  if (reused) notes.push('可上场人数偏少，这一幕有角色需要再次出场，实战里留意活力。')
+  return {
+    name: boss ? '首领幕队伍' : '普通幕队伍',
+    members,
+    score: members.reduce((sum, item) => sum + item.power, 0),
+    notes,
+    viable: complete && members.some((item) => item.roles.includes('dps')) && !reused,
+  }
+}
 
 export function planTheater(ownedIds: string[], useOpeningTrials: boolean): TheaterPlan {
   const owned = ownedSet(ownedIds)
@@ -354,7 +457,6 @@ export function planTheater(ownedIds: string[], useOpeningTrials: boolean): Thea
     const openingTrial = useOpeningTrials && openingSet.has(item.id)
     return (owned.has(item.id) && (elementOk || guestOk)) || openingTrial
   })
-  const pool = new Set(eligible.map((item) => item.id))
   const ownedEligible = eligible.filter((item) => owned.has(item.id))
   const missingOpening = THEATER.opening.filter((id) => !owned.has(id)).map((id) => CHARACTER_BY_ID[id])
   const warnings: string[] = []
@@ -363,26 +465,53 @@ export function planTheater(ownedIds: string[], useOpeningTrials: boolean): Thea
   if (ownedEligible.length < 16) warnings.push('困难难度需要16名角色。当前可用人数还不够冲更高难度。')
   if (ownedEligible.length < 22) warnings.push('幻想真境的月谕满星通常要准备22名以上角色，并给每人留出轮换。')
 
-  const teams: TeamPlan[] = []
-  const used = new Set<string>()
-  for (const template of THEATER_TEAMS) {
-    const team = fillTeam(pool, used, template)
-    if (team) {
-      teams.push(team)
-      team.members.forEach((item) => used.add(item.id))
-    }
-  }
-  if (teams.length === 0) {
-    teams.push(
-      greedyTeam(
-        eligible,
-        new Set(),
-        (item) => item.power,
-        '剧诗过渡队',
-        ['当前可用角色还组不出本期推荐模板，先用练度最高的四人过渡。'],
-      ),
-    )
-  }
+  const stamina = new Map(eligible.map((item) => [item.id, 2]))
+  const bossActs = new Set(['第3幕', '第6幕', '第8幕', '第10幕'])
+  const planned = new Map<string, TeamPlan>()
+  const assignOrder = [...THEATER.acts].sort((a, b) => Number(bossActs.has(b.name)) - Number(bossActs.has(a.name)))
+  assignOrder.forEach((act) => {
+    planned.set(act.name, pickActTeam(eligible, stamina, act.prefer, bossActs.has(act.name)))
+  })
 
-  return { eligible, ownedEligible, missingOpening, teams, warnings }
+  const acts = THEATER.acts.map((act) => ({
+    name: act.name,
+    boss: act.boss,
+    tip: act.tip,
+    team: planned.get(act.name) ?? pickActTeam(eligible, stamina, act.prefer, bossActs.has(act.name)),
+  }))
+
+  return { eligible, ownedEligible, missingOpening, acts, warnings }
+}
+
+export function recommendPulls(ownedIds: string[]): PullAdvice[] {
+  const owned = ownedSet(ownedIds)
+  const ownedChars = ownedIds.map((id) => CHARACTER_BY_ID[id]).filter(Boolean)
+  const anemoDps = ownedChars.some((item) => item.element === 'anemo' && item.roles.includes('dps'))
+  const pyroSupport = ownedChars.some((item) => item.element === 'pyro' && (item.roles.includes('support') || item.roles.includes('shielder') || item.roles.includes('healer')))
+  const theaterPyro = ownedChars.filter((item) => item.element === 'pyro').length
+
+  return [
+    {
+      id: 'varka',
+      name: '法尔伽',
+      owned: owned.has('varka'),
+      priority: owned.has('varka') ? '已经持有' : anemoDps ? '可以观望' : '建议抽取',
+      reason: owned.has('varka')
+        ? '已经持有。第11层风伤和第12层下半都能继续用他。'
+        : anemoDps
+          ? '你已有风系主C。法尔伽仍能加强第11层风伤和第12层下半，但不是唯一选择。'
+          : '第11层有风伤加成，第12层下半也吃场上风伤。当前勾选里缺少风系主C，法尔伽能补上这个空位。',
+    },
+    {
+      id: 'nicole',
+      name: '尼可',
+      owned: owned.has('nicole'),
+      priority: owned.has('nicole') ? '已经持有' : pyroSupport && theaterPyro >= 3 ? '可以观望' : '建议抽取',
+      reason: owned.has('nicole')
+        ? '已经持有。她能给火队提供攻击和护盾，剧诗第10幕也用得上。'
+        : pyroSupport && theaterPyro >= 3
+          ? '你已有火系辅助，剧诗火元素人数也还够。尼可是补强，不是刚需。'
+          : '尼可是火系辅助兼护盾，能补深渊火队，也能用于本期剧诗的火元素幕次。',
+    },
+  ]
 }

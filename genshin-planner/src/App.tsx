@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { CHARACTERS, ELEMENTS, iconUrl, type Character, type Element } from './data/characters'
 import { ABYSS, BANNERS, THEATER } from './data/season'
-import { planAbyss, planTheater, type TeamPlan } from './lib/teams'
+import { planAbyss, planTheater, recommendPulls, type TeamPlan } from './lib/teams'
 import './App.css'
 
 const STORAGE_KEY = 'genshin-owned-v1'
@@ -86,6 +86,19 @@ export default function App() {
     })
   }, [ownedSet, onlyOwned, query])
 
+  const stats = useMemo(() => {
+    const selected = CHARACTERS.filter((character) => ownedSet.has(character.id))
+    return {
+      total: selected.length,
+      fiveStar: selected.filter((character) => character.rarity === 5).length,
+      elements: ELEMENTS.map((element) => ({
+        ...element,
+        count: selected.filter((character) => character.element === element.id).length,
+      })),
+    }
+  }, [ownedSet])
+
+  const pulls = useMemo(() => recommendPulls(owned), [owned])
   const abyss = useMemo(() => (generated ? planAbyss(owned) : null), [generated, owned])
   const theater = useMemo(
     () => (generated ? planTheater(owned, useOpeningTrials) : null),
@@ -259,7 +272,9 @@ export default function App() {
         </div>
 
         {ELEMENTS.map((element) => {
-          const group = visible.filter((character) => character.element === element.id)
+          const group = visible
+            .filter((character) => character.element === element.id)
+            .sort((a, b) => b.rarity - a.rarity)
           const allIds = CHARACTERS.filter((character) => character.element === element.id)
           const selectedCount = allIds.filter((character) => ownedSet.has(character.id)).length
           if (group.length === 0) return null
@@ -296,6 +311,30 @@ export default function App() {
         })}
       </section>
 
+      <section className="panel stats-panel">
+        <h2>勾选统计</h2>
+        <div className="stat-row">
+          <span>已选角色 {stats.total}</span>
+          <span>五星 {stats.fiveStar}</span>
+          <span>四星 {stats.total - stats.fiveStar}</span>
+        </div>
+        <div className="stat-row">
+          {stats.elements.map((element) => (
+            <span key={element.id} style={{ color: element.color }}>{element.name} {element.count}</span>
+          ))}
+        </div>
+        <h3>下期抽取建议</h3>
+        <ul className="pull-list">
+          {pulls.map((item) => (
+            <li key={item.id}>
+              <strong>{item.name}</strong>
+              <span className={item.priority === '建议抽取' ? 'badge warn' : 'badge ok'}>{item.priority}</span>
+              <p>{item.reason}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
+
       {generated && abyss && theater && (
         <section className="results">
           <article className="panel">
@@ -307,10 +346,15 @@ export default function App() {
                 ))}
               </ul>
             )}
-            <div className="team-grid">
-              <TeamCard team={abyss.first} label="第12层上半" />
-              <TeamCard team={abyss.second} label="第12层下半" />
-            </div>
+            {abyss.floors.map((floor) => (
+              <div key={floor.floor} className="floor-plan">
+                <h3>第{floor.floor}层</h3>
+                <div className="team-grid">
+                  <TeamCard team={floor.first} label={`第${floor.floor}层上半`} />
+                  <TeamCard team={floor.second} label={`第${floor.floor}层下半`} />
+                </div>
+              </div>
+            ))}
           </article>
 
           <article className="panel">
@@ -329,9 +373,9 @@ export default function App() {
                 ))}
               </ul>
             )}
-            <div className="team-grid">
-              {theater.teams.map((team) => (
-                <TeamCard key={team.name} team={team} label="剧诗队伍" />
+            <div className="act-plans">
+              {theater.acts.map((act) => (
+                <TeamCard key={act.name} team={act.team} label={`${act.name} · ${act.boss}`} />
               ))}
             </div>
           </article>

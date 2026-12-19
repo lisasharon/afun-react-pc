@@ -289,6 +289,57 @@ button {
   font-size: 12px;
 }
 
+.stats-panel {
+  margin-top: 16px;
+}
+
+.stats-panel h3, .floor-plan h3 {
+  margin: 16px 0 0;
+  font-family: "Noto Serif SC", "Songti SC", serif;
+}
+
+.stat-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.stat-row span {
+  background: rgba(228, 201, 138, 0.12);
+  border-radius: 999px;
+  padding: 4px 10px;
+}
+
+.pull-list {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0 0;
+  display: grid;
+  gap: 12px;
+}
+
+.pull-list li {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  gap: 8px 10px;
+  align-items: center;
+}
+
+.pull-list p {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.floor-plan + .floor-plan, .act-plans {
+  margin-top: 16px;
+}
+
+.act-plans {
+  display: grid;
+  gap: 12px;
+}
+
 @media (max-width: 860px) {
   .season-grid, .team-grid, .team-members {
     grid-template-columns: 1fr;
