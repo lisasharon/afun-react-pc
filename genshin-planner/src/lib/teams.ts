@@ -12,8 +12,8 @@ export interface TeamPlan {
 
 export interface AbyssFloorPlan {
   floor: number
-  first: TeamPlan
-  second: TeamPlan
+  first: TeamPlan[]
+  second: TeamPlan[]
   warnings: string[]
 }
 
@@ -26,7 +26,7 @@ export interface TheaterActPlan {
   name: string
   boss: string
   tip: string
-  team: TeamPlan
+  teams: TeamPlan[]
 }
 
 export interface TheaterPlan {
@@ -57,33 +57,14 @@ function ownedSet(ids: string[]) {
   return new Set(ids)
 }
 
-function pick(pool: Set<string>, used: Set<string>, options: string[]) {
-  return options.find((id) => pool.has(id) && !used.has(id) && CHARACTER_BY_ID[id])
-}
-
-function fillTeam(pool: Set<string>, used: Set<string>, template: Template): TeamPlan | null {
-  const chosen: string[] = []
-  const localUsed = new Set(used)
-  for (const slot of template.slots) {
-    const id = pick(pool, localUsed, slot)
-    if (!id) return null
-    chosen.push(id)
-    localUsed.add(id)
-  }
-  const members = chosen.map((id) => CHARACTER_BY_ID[id])
-  if (template.require && !template.require(members)) return null
-  const power = members.reduce((sum, item) => sum + item.power, 0)
-  return {
-    name: template.name,
-    members,
-    score: template.score + power,
-    notes: template.notes,
-    viable: true,
-  }
-}
-
 function hasSustain(members: Character[]) {
   return members.some((item) => item.roles.includes('healer') || item.roles.includes('shielder'))
+}
+
+function hasCarry(members: Character[]) {
+  return members.some(
+    (item) => item.roles.includes('dps') || (item.roles.includes('subdps') && item.power >= 7),
+  )
 }
 
 function greedyTeam(
@@ -101,7 +82,7 @@ function greedyTeam(
     const found = ranked.find((item) => !members.includes(item) && predicate(item))
     if (found) members.push(found)
   }
-  take((item) => item.roles.includes('dps'))
+  take((item) => item.roles.includes('dps') || (item.roles.includes('subdps') && item.power >= 7))
   take((item) => item.roles.includes('healer') || item.roles.includes('shielder'))
   required.forEach((predicate) => {
     if (!members.some(predicate)) take(predicate)
@@ -113,7 +94,7 @@ function greedyTeam(
   }
   const complete =
     members.length === 4 &&
-    members.some((item) => item.roles.includes('dps')) &&
+    hasCarry(members) &&
     hasSustain(members) &&
     required.every((predicate) => members.some(predicate))
   return {
@@ -123,24 +104,6 @@ function greedyTeam(
     notes: complete ? notes : [...notes, '当前勾选人数或生存位不足，这队只能作为过渡配置。'],
     viable: false,
   }
-}
-
-function ensureMember(
-  team: TeamPlan,
-  pool: Character[],
-  predicate: (item: Character) => boolean,
-  replace: (item: Character) => boolean,
-) {
-  if (team.members.some(predicate)) return team
-  const candidate = pool
-    .filter((item) => predicate(item) && !team.members.some((member) => member.id === item.id))
-    .sort((a, b) => b.power - a.power)[0]
-  if (!candidate) return team
-  const index = [...team.members].reverse().findIndex(replace)
-  if (index < 0) return team
-  const members = [...team.members]
-  members[members.length - 1 - index] = candidate
-  return { ...team, members }
 }
 
 const FIRST_HALF: Template[] = [
@@ -339,152 +302,193 @@ const SECOND_HALF: Template[] = [
   },
 ]
 
-function bestTemplate(pool: Set<string>, used: Set<string>, templates: Template[]) {
-  let best: TeamPlan | null = null
-  for (const template of templates) {
-    const team = fillTeam(pool, used, template)
-    if (team && (!best || team.score > best.score)) best = team
-  }
-  return best
+function teamKey(members: Character[]) {
+  return members.map((item) => item.id).sort().join('|')
 }
 
-function planHalf(
-  pool: Set<string>,
+function templateFills(pool: Set<string>, template: Template) {
+  const fills: TeamPlan[] = []
+  const chosen: string[] = []
+  const walk = (slotIndex: number) => {
+    if (slotIndex === template.slots.length) {
+      const members = chosen.map((id) => CHARACTER_BY_ID[id])
+      if (template.require && !template.require(members)) return
+      fills.push({
+        name: template.name,
+        members,
+        score: template.score + members.reduce((sum, item) => sum + item.power, 0),
+        notes: template.notes,
+        viable: canFullStar(members),
+      })
+      return
+    }
+    template.slots[slotIndex].forEach((id) => {
+      if (!pool.has(id) || chosen.includes(id) || !CHARACTER_BY_ID[id]) return
+      chosen.push(id)
+      walk(slotIndex + 1)
+      chosen.pop()
+    })
+  }
+  walk(0)
+  return fills
+}
+
+function forEachCombination(items: Character[], size: number, visit: (members: Character[]) => void) {
+  const chosen: Character[] = []
+  const walk = (start: number) => {
+    if (chosen.length === size) {
+      visit(chosen)
+      return
+    }
+    for (let index = start; index <= items.length - (size - chosen.length); index += 1) {
+      chosen.push(items[index])
+      walk(index + 1)
+      chosen.pop()
+    }
+  }
+  walk(0)
+}
+
+function carryOf(members: Character[]) {
+  return [...members].sort((a, b) => {
+    const carryGap =
+      Number(b.roles.includes('dps') || (b.roles.includes('subdps') && b.power >= 7)) -
+      Number(a.roles.includes('dps') || (a.roles.includes('subdps') && a.power >= 7))
+    return carryGap || Number(b.roles.includes('dps')) - Number(a.roles.includes('dps')) || b.power - a.power
+  })[0]
+}
+
+function isCarry(character: Character) {
+  return character.roles.includes('dps') || (character.roles.includes('subdps') && character.power >= 7)
+}
+
+function canFullStar(members: Character[]) {
+  const carries = members.filter((item) => item.roles.includes('dps'))
+  const power = members.reduce((sum, item) => sum + item.power, 0)
+  return (
+    members.length === 4 &&
+    hasCarry(members) &&
+    hasSustain(members) &&
+    carries.length <= 2 &&
+    carryOf(members).power >= 7 &&
+    power >= 28
+  )
+}
+
+function addTeam(found: Map<string, TeamPlan>, members: Character[], name: string, score: number) {
+  const key = teamKey(members)
+  if (found.has(key)) return
+  found.set(key, {
+    name,
+    members: [...members],
+    score,
+    notes: [],
+    viable: true,
+  })
+}
+
+function listViableTeams(
   owned: Character[],
   templates: Template[],
-  prefer: (item: Character) => number,
-  fallbackName: string,
-  fallbackNotes: string[],
-  required: Array<(item: Character) => boolean> = [],
+  fits: (members: Character[]) => boolean,
+  fallback: TeamPlan,
 ) {
-  const matched = bestTemplate(pool, new Set(), templates)
-  if (matched) return { team: matched, used: new Set(matched.members.map((item) => item.id)) }
-  const team = greedyTeam(owned, new Set(), prefer, fallbackName, fallbackNotes, required)
-  return { team, used: new Set(team.members.map((item) => item.id)) }
+  const pool = new Set(owned.map((item) => item.id))
+  const found = new Map<string, TeamPlan>()
+  templates.forEach((template) => {
+    templateFills(pool, template).forEach((team) => {
+      if (!team.viable || !fits(team.members)) return
+      found.set(teamKey(team.members), team)
+    })
+  })
+
+  const consider = (members: Character[]) => {
+    if (!canFullStar(members) || !fits(members)) return
+    const carry = carryOf(members)
+    addTeam(
+      found,
+      members,
+      `${carry.name}队`,
+      members.reduce((sum, item) => sum + item.power, 0),
+    )
+  }
+
+  const ranked = [...owned].sort((a, b) => b.power - a.power || b.rarity - a.rarity)
+  const poolChars: Character[] = []
+  const take = (predicate: (item: Character) => boolean) => {
+    ranked.forEach((item) => {
+      if (poolChars.length >= 16 || poolChars.some((picked) => picked.id === item.id) || !predicate(item)) return
+      poolChars.push(item)
+    })
+  }
+  if (owned.length <= 16) poolChars.push(...owned)
+  else {
+    take(isCarry)
+    take((item) => item.roles.includes('healer') || item.roles.includes('shielder'))
+    take(() => true)
+  }
+  forEachCombination(poolChars, 4, consider)
+
+  const teams = [...found.values()].sort((a, b) => b.score - a.score)
+  return teams.length > 0 ? teams : [fallback]
 }
 
-function planFloor(
+function withRotations(teams: TeamPlan[], scene: string) {
+  return teams.map((team) => ({ ...team, notes: rotationNotes(team.members, scene) }))
+}
+
+function planFloorTeams(
   ownedIds: string[],
   floor: number,
   firstTemplates: Template[],
   secondTemplates: Template[],
-  firstPrefer: (item: Character) => number,
-  secondPrefer: (item: Character) => number,
-  firstFallback: [string, string[]],
-  secondFallback: [string, string[]],
-  firstRequired: Array<(item: Character) => boolean> = [],
-  secondRequired: Array<(item: Character) => boolean> = [],
+  firstFits: (members: Character[]) => boolean,
+  secondFits: (members: Character[]) => boolean,
+  firstFallback: TeamPlan,
+  secondFallback: TeamPlan,
+  firstScene: string,
+  secondScene: string,
 ): AbyssFloorPlan {
-  const pool = ownedSet(ownedIds)
   const owned = ownedIds.map((id) => CHARACTER_BY_ID[id]).filter(Boolean)
-  const firstPlan = planHalf(pool, owned, firstTemplates, firstPrefer, firstFallback[0], firstFallback[1], firstRequired)
-  const remain = new Set([...pool].filter((id) => !firstPlan.used.has(id)))
-  const remainOwned = owned.filter((item) => !firstPlan.used.has(item.id))
-  const secondMatched = bestTemplate(remain, new Set(), secondTemplates)
-  const secondTeam =
-    secondMatched ??
-    greedyTeam(remainOwned, new Set(), secondPrefer, secondFallback[0], secondFallback[1], secondRequired)
+  const first = withRotations(listViableTeams(owned, firstTemplates, firstFits, firstFallback), firstScene)
+  const second = withRotations(listViableTeams(owned, secondTemplates, secondFits, secondFallback), secondScene)
   const warnings: string[] = []
   if (owned.length < 8) warnings.push(`第${floor}层满星需要上下半各4人且不能重复，当前勾选不足8人。`)
-  if (!firstPlan.team.viable) warnings.push(`第${floor}层上半还缺主C或治疗/护盾，满星会比较吃练度。`)
-  if (!secondTeam.viable) warnings.push(`第${floor}层下半还缺主C或治疗/护盾，满星会比较吃练度。`)
-  return { floor, first: firstPlan.team, second: secondTeam, warnings }
+  if (!first.some((team) => team.viable)) warnings.push(`第${floor}层上半还没有凑齐可打满星的队伍。`)
+  if (!second.some((team) => team.viable)) warnings.push(`第${floor}层下半还没有凑齐可打满星的队伍。`)
+  return { floor, first, second, warnings }
 }
 
 export function planAbyss(ownedIds: string[]): AbyssPlan {
-  const floor11 = planFloor(
+  const owned = ownedIds.map((id) => CHARACTER_BY_ID[id]).filter(Boolean)
+  const floor11 = planFloorTeams(
     ownedIds,
     11,
     FLOOR11_FIRST,
     FLOOR11_SECOND,
-    (item) => item.power + (item.element === 'cryo' ? 4 : 0) + (item.element === 'electro' ? 2 : 0),
-    (item) =>
-      item.power +
-      (item.element === 'anemo' ? 4 : 0) +
-      (item.element === 'pyro' ? 2 : 0) -
-      (item.element === 'hydro' && item.roles.includes('dps') ? 3 : 0),
-    ['第11层上半过渡队', ['已按第11层三间来组：上半保留冰系输出，并放入雷元素处理第2间霜夜灵嗣。']],
-    ['第11层下半过渡队', ['已按第11层三间来组：下半优先风系或火系，第3间不让水系主C站场。']],
-    [(item) => item.element === 'cryo', (item) => item.element === 'electro'],
-    [(item) => item.element === 'anemo' || (item.element === 'pyro' && item.roles.includes('dps'))],
+    (members) => members.some((item) => item.element === 'cryo') && members.some((item) => item.element === 'electro'),
+    (members) =>
+      (members.some((item) => item.element === 'anemo') || members.some((item) => item.element === 'pyro' && item.roles.includes('dps'))) &&
+      !members.some((item) => item.element === 'hydro' && item.roles.includes('dps')),
+    greedyTeam(owned, new Set(), (item) => item.power + (item.element === 'cryo' ? 4 : 0) + (item.element === 'electro' ? 2 : 0), '第11层上半过渡队', ['当前勾选还组不出第11层上半的满星队伍。'], [(item) => item.element === 'cryo', (item) => item.element === 'electro']),
+    greedyTeam(owned, new Set(), (item) => item.power + (item.element === 'anemo' ? 4 : 0) + (item.element === 'pyro' ? 2 : 0), '第11层下半过渡队', ['当前勾选还组不出第11层下半的满星队伍。'], [(item) => item.element === 'anemo' || (item.element === 'pyro' && item.roles.includes('dps'))]),
+    '11-first',
+    '11-second',
   )
-
-  floor11.first = ensureMember(
-    floor11.first,
-    ownedIds.map((id) => CHARACTER_BY_ID[id]).filter(Boolean),
-    (item) => item.element === 'electro',
-    (item) => item.element !== 'cryo' || !item.roles.includes('dps'),
-  )
-  if (floor11.second.members.some((item) => floor11.first.members.some((member) => member.id === item.id))) {
-    const remainOwned = ownedIds
-      .map((id) => CHARACTER_BY_ID[id])
-      .filter((item) => item && !floor11.first.members.some((member) => member.id === item.id))
-    const remain = new Set(remainOwned.map((item) => item.id))
-    floor11.second =
-      bestTemplate(remain, new Set(), FLOOR11_SECOND) ??
-      greedyTeam(
-        remainOwned,
-        new Set(),
-        (item) =>
-          item.power +
-          (item.element === 'anemo' ? 4 : 0) +
-          (item.element === 'pyro' ? 2 : 0) -
-          (item.element === 'hydro' && item.roles.includes('dps') ? 3 : 0),
-        '第11层下半过渡队',
-        ['已按第11层三间来组：下半优先风系或火系，第3间不让水系主C站场。'],
-        [(item) => item.element === 'anemo' || (item.element === 'pyro' && item.roles.includes('dps'))],
-      )
-  }
-  if (floor11.second.members.some((item) => item.element === 'hydro' && item.roles.includes('dps'))) {
-    const remain = ownedIds
-      .map((id) => CHARACTER_BY_ID[id])
-      .filter((item) => item && !floor11.first.members.some((member) => member.id === item.id) && !floor11.second.members.some((member) => member.id === item.id))
-    const replacement = remain
-      .filter((item) => item.element !== 'hydro' && (item.roles.includes('dps') || item.element === 'anemo' || item.element === 'pyro'))
-      .sort((a, b) => b.power - a.power)[0]
-    if (replacement) {
-      floor11.second = {
-        ...floor11.second,
-        members: floor11.second.members.map((item) =>
-          item.element === 'hydro' && item.roles.includes('dps') ? replacement : item,
-        ),
-      }
-    }
-  }
-  const floor12 = planFloor(
+  const floor12 = planFloorTeams(
     ownedIds,
     12,
     FIRST_HALF,
     SECOND_HALF,
-    (item) => item.power + (item.element === 'cryo' ? 3 : 0) + (item.tags.includes('stellar-conduct') ? 4 : 0),
-    (item) =>
-      item.power +
-      (item.element === 'anemo' ? 4 : 0) +
-      (item.tags.includes('swirl') ? 3 : 0) +
-      (item.element === 'pyro' || item.element === 'electro' ? 2 : 0),
-    ['第12层上半过渡队', ['未凑齐完整星烁模板，已按冰、雷、生存位尽量拼出上半队伍。']],
-    ['第12层下半过渡队', ['未凑齐完整风扩模板，已尽量留下风系，以及火或雷。']],
+    (members) => hasCarry(members),
+    (members) => members.some((item) => item.element === 'anemo') && members.some((item) => item.element === 'pyro' || item.element === 'electro'),
+    greedyTeam(owned, new Set(), (item) => item.power + (item.element === 'cryo' ? 3 : 0), '第12层上半过渡队', ['当前勾选还组不出第12层上半的满星队伍。']),
+    greedyTeam(owned, new Set(), (item) => item.power + (item.element === 'anemo' ? 4 : 0), '第12层下半过渡队', ['当前勾选还组不出第12层下半的满星队伍。']),
+    '12-first',
+    '12-second',
   )
 
   const warnings = [...floor11.warnings, ...floor12.warnings]
-  if (!floor11.first.members.some((item) => item.element === 'electro')) {
-    warnings.push('第11层上半没有雷元素，第2间霜夜灵嗣会很难打开。')
-  }
-  if (floor11.second.members.some((item) => item.element === 'hydro' && item.roles.includes('dps'))) {
-    warnings.push('第11层下半有水系主C，第3间浊水幻灵免疫水伤，建议换人。')
-  }
-  if (!floor12.first.members.some((item) => item.element === 'cryo')) {
-    warnings.push('第12层上半没有冰元素，较难吃到本期星烁反应加成。')
-  }
-  if (!floor12.second.members.some((item) => item.element === 'anemo')) {
-    warnings.push('第12层下半没有风元素，凛狼分身和场上风伤加成都会很难处理。')
-  }
-
-  floor11.first = { ...floor11.first, notes: rotationNotes(floor11.first.members, '11-first') }
-  floor11.second = { ...floor11.second, notes: rotationNotes(floor11.second.members, '11-second') }
-  floor12.first = { ...floor12.first, notes: rotationNotes(floor12.first.members, '12-first') }
-  floor12.second = { ...floor12.second, notes: rotationNotes(floor12.second.members, '12-second') }
-
   return { floors: [floor11, floor12], warnings }
 }
 
@@ -502,17 +506,27 @@ function theaterScore(character: Character, prefer: string[]) {
   return score
 }
 
-function pickActTeam(eligible: Character[], stamina: Map<string, number>, prefer: string[], boss: boolean): TeamPlan {
-  const ranked = [...eligible].sort((a, b) => {
-    const staminaGap = Number((stamina.get(b.id) ?? 0) > 0) - Number((stamina.get(a.id) ?? 0) > 0)
-    return staminaGap || theaterScore(b, prefer) - theaterScore(a, prefer) || b.rarity - a.rarity
+function matchesPrefer(character: Character, prefer: string[]) {
+  return prefer.some((tag) => {
+    if (character.element === tag || character.tags.includes(tag)) return true
+    if (tag === 'bow' && character.weapon === '弓') return true
+    if (tag === 'claymore' && character.weapon === '双手剑') return true
+    if (tag === 'heal' && character.roles.includes('healer')) return true
+    if (tag === 'shield' && character.roles.includes('shielder')) return true
+    if (tag === 'plunge' && character.tags.includes('plunge')) return true
+    if (tag === 'atk' && character.tags.includes('atk')) return true
+    return false
   })
+}
+
+function pickActTeam(eligible: Character[], prefer: string[], boss: boolean): TeamPlan {
+  const ranked = [...eligible].sort((a, b) => theaterScore(b, prefer) - theaterScore(a, prefer) || b.rarity - a.rarity)
   const members: Character[] = []
   const take = (predicate: (item: Character) => boolean) => {
     const found = ranked.find((item) => !members.includes(item) && predicate(item))
     if (found) members.push(found)
   }
-  take((item) => item.roles.includes('dps'))
+  take((item) => item.roles.includes('dps') || (item.roles.includes('subdps') && item.power >= 7))
   if (prefer.includes('heal')) take((item) => item.roles.includes('healer'))
   else take((item) => item.roles.includes('healer') || item.roles.includes('shielder'))
   while (members.length < 4 && members.length < ranked.length) {
@@ -520,19 +534,54 @@ function pickActTeam(eligible: Character[], stamina: Map<string, number>, prefer
     if (!next) break
     members.push(next)
   }
-  const reused = members.some((item) => (stamina.get(item.id) ?? 0) <= 0)
-  members.forEach((item) => stamina.set(item.id, Math.max(0, (stamina.get(item.id) ?? 1) - 1)))
   const complete = members.length === 4
   const notes = ['从当前勾选且可上场的角色里，按本幕机制挑选。']
   if (!complete) notes.push('可上场角色不足4人，先列出目前能用的角色。')
-  if (reused) notes.push('可上场人数偏少，这一幕有角色需要再次出场，实战里留意活力。')
   return {
-    name: boss ? '首领幕队伍' : '普通幕队伍',
+    name: boss ? '首领幕过渡队' : '普通幕过渡队',
     members,
     score: members.reduce((sum, item) => sum + item.power, 0),
     notes,
-    viable: complete && members.some((item) => item.roles.includes('dps')) && !reused,
+    viable: false,
   }
+}
+
+function listTheaterTeams(eligible: Character[], prefer: string[], boss: boolean, fallback: TeamPlan) {
+  const found = new Map<string, TeamPlan>()
+  const consider = (members: Character[]) => {
+    if (!hasCarry(members) || carryOf(members).power < 7) return
+    if (members.reduce((sum, item) => sum + item.power, 0) < 26) return
+    if (members.filter((item) => item.roles.includes('dps')).length > 2) return
+    if ((boss || prefer.includes('heal') || prefer.includes('shield')) && !hasSustain(members)) return
+    if (!members.some((item) => matchesPrefer(item, prefer))) return
+    const carry = carryOf(members)
+    addTeam(
+      found,
+      members,
+      `${carry.name}队`,
+      members.reduce((sum, item) => sum + theaterScore(item, prefer), 0),
+    )
+  }
+
+  const ranked = [...eligible].sort((a, b) => theaterScore(b, prefer) - theaterScore(a, prefer) || b.power - a.power)
+  const poolChars: Character[] = []
+  const take = (predicate: (item: Character) => boolean) => {
+    ranked.forEach((item) => {
+      if (poolChars.length >= 16 || poolChars.some((picked) => picked.id === item.id) || !predicate(item)) return
+      poolChars.push(item)
+    })
+  }
+  if (eligible.length <= 16) poolChars.push(...eligible)
+  else {
+    take(isCarry)
+    take((item) => item.roles.includes('healer') || item.roles.includes('shielder'))
+    take((item) => matchesPrefer(item, prefer))
+    take(() => true)
+  }
+  forEachCombination(poolChars, 4, consider)
+
+  const teams = [...found.values()].sort((a, b) => b.score - a.score)
+  return teams.length > 0 ? teams : [fallback]
 }
 
 export function planTheater(ownedIds: string[], useOpeningTrials: boolean): TheaterPlan {
@@ -553,21 +602,18 @@ export function planTheater(ownedIds: string[], useOpeningTrials: boolean): Thea
   if (ownedEligible.length < 16) warnings.push('困难难度需要16名角色。当前可用人数还不够冲更高难度。')
   if (ownedEligible.length < 22) warnings.push('幻想真境的月谕满星通常要准备22名以上角色，并给每人留出轮换。')
 
-  const stamina = new Map(eligible.map((item) => [item.id, 2]))
   const bossActs = new Set(['第3幕', '第6幕', '第8幕', '第10幕'])
-  const planned = new Map<string, TeamPlan>()
-  const assignOrder = [...THEATER.acts].sort((a, b) => Number(bossActs.has(b.name)) - Number(bossActs.has(a.name)))
-  assignOrder.forEach((act) => {
-    planned.set(act.name, pickActTeam(eligible, stamina, act.prefer, bossActs.has(act.name)))
-  })
-
   const acts = THEATER.acts.map((act) => {
-    const team = planned.get(act.name) ?? pickActTeam(eligible, stamina, act.prefer, bossActs.has(act.name))
+    const boss = bossActs.has(act.name)
+    const teams = listTheaterTeams(eligible, act.prefer, boss, pickActTeam(eligible, act.prefer, boss)).map((team) => ({
+      ...team,
+      notes: rotationNotes(team.members, act.name),
+    }))
     return {
       name: act.name,
       boss: act.boss,
       tip: act.tip,
-      team: { ...team, notes: rotationNotes(team.members, act.name) },
+      teams,
     }
   })
 

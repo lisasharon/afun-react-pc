@@ -45,21 +45,31 @@ function TeamCard({ team, label }: { team: TeamPlan; label: string }) {
         <h3>{team.name}</h3>
         <span className={team.viable ? 'badge ok' : 'badge warn'}>{team.viable ? '可打满星' : '过渡配置'}</span>
       </header>
-      <ul className="team-members">
-        {team.members.map((member) => (
-          <li key={member.id}>
-            <Avatar character={member} />
-            <span>{member.name}</span>
-          </li>
-        ))}
-      </ul>
+      <p className="team-names">{team.members.map((member) => member.name).join('、')}</p>
       <p className="rotation-title">输出手法</p>
       <ol className="notes rotation">
-        {team.notes.map((note) => (
-          <li key={note}>{note}</li>
+        {team.notes.map((note, index) => (
+          <li key={`${index}-${note}`}>{note}</li>
         ))}
       </ol>
     </article>
+  )
+}
+
+function TeamList({ teams, label }: { teams: TeamPlan[]; label: string }) {
+  const viableCount = teams.filter((team) => team.viable).length
+  return (
+    <div className="half-plan">
+      <h4>
+        {label}
+        {viableCount > 0 ? ` · 共 ${viableCount} 队可打满星` : ' · 暂无满星队伍'}
+      </h4>
+      <div className="team-list">
+        {teams.map((team) => (
+          <TeamCard key={`${label}-${team.members.map((member) => member.id).join('-')}`} team={team} label={label} />
+        ))}
+      </div>
+    </div>
   )
 }
 
@@ -348,13 +358,12 @@ export default function App() {
                 ))}
               </ul>
             )}
+            <p>上下半角色不能重复。下面列出当前勾选能组成的全部满星队伍，请各选一队且成员不重叠。</p>
             {abyss.floors.map((floor) => (
               <div key={floor.floor} className="floor-plan">
                 <h3>第{floor.floor}层</h3>
-                <div className="team-grid">
-                  <TeamCard team={floor.first} label={`第${floor.floor}层上半`} />
-                  <TeamCard team={floor.second} label={`第${floor.floor}层下半`} />
-                </div>
+                <TeamList teams={floor.first} label={`第${floor.floor}层上半`} />
+                <TeamList teams={floor.second} label={`第${floor.floor}层下半`} />
               </div>
             ))}
           </article>
@@ -375,9 +384,10 @@ export default function App() {
                 ))}
               </ul>
             )}
+            <p>每位角色有2点活力。下面按幕列出当前可上场角色能组成的全部满星队伍，实战里再按活力挑选。</p>
             <div className="act-plans">
               {theater.acts.map((act) => (
-                <TeamCard key={act.name} team={act.team} label={`${act.name} · ${act.boss}`} />
+                <TeamList key={act.name} teams={act.teams} label={`${act.name} · ${act.boss}`} />
               ))}
             </div>
           </article>

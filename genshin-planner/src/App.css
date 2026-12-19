@@ -76,7 +76,7 @@
   margin-top: 12px;
 }
 
-.floor-list ul, .notes, .warnings, .act-list, .team-members {
+.floor-list ul, .notes, .warnings, .act-list {
   padding-left: 18px;
 }
 
@@ -204,22 +204,26 @@ button {
 
 .team-card {
   padding: 16px;
+  content-visibility: auto;
+  contain-intrinsic-size: 220px;
 }
 
-.team-members {
-  list-style: none;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
+.team-names {
+  margin: 12px 0 0;
+  color: #f4efe4;
+  font-size: 15px;
+  line-height: 1.6;
 }
 
-.team-members li {
+.half-plan h4 {
+  margin: 16px 0 0;
+  font-family: "Noto Serif SC", "Songti SC", serif;
+}
+
+.team-list {
   display: grid;
-  justify-items: center;
-  gap: 6px;
-  text-align: center;
-  font-size: 13px;
+  gap: 12px;
+  margin-top: 12px;
 }
 
 .rotation-title {
@@ -351,12 +355,8 @@ button {
 }
 
 @media (max-width: 860px) {
-  .season-grid, .team-grid, .team-members {
+  .season-grid, .team-grid {
     grid-template-columns: 1fr;
-  }
-
-  .team-members {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .banner-card {
