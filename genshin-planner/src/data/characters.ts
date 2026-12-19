@@ -180,6 +180,45 @@ export const CHARACTERS: Character[] = [
 
 export const CHARACTER_BY_ID = Object.fromEntries(CHARACTERS.map((item) => [item.id, item])) as Record<string, Character>
 
+export const COMMON_FOUR_STAR_IDS = new Set([
+  'xiangling',
+  'bennett',
+  'thoma',
+  'chevreuse',
+  'gaming',
+  'barbara',
+  'xingqiu',
+  'dahlia',
+  'aino',
+  'sucrose',
+  'faruzan',
+  'lanyan',
+  'prune',
+  'beidou',
+  'fischl',
+  'sara',
+  'kuki',
+  'ororon',
+  'iansan',
+  'alyosha',
+  'valeriy',
+  'collei',
+  'yaoyao',
+  'kirara',
+  'diona',
+  'rosaria',
+  'layla',
+  'charlotte',
+  'gorou',
+  'yunjin',
+  'kachina',
+  'illuga',
+])
+
+export function isRecommendedForTeams(character: Character) {
+  return character.rarity === 5 || COMMON_FOUR_STAR_IDS.has(character.id)
+}
+
 export function iconUrl(icon: string) {
   return `https://enka.network/ui/UI_AvatarIcon_${icon}.png`
 }

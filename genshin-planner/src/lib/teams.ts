@@ -1,4 +1,4 @@
-import { CHARACTER_BY_ID, type Character } from '../data/characters'
+import { CHARACTER_BY_ID, isRecommendedForTeams, type Character } from '../data/characters'
 import { THEATER } from '../data/season'
 import { rotationNotes } from './rotations'
 
@@ -63,6 +63,14 @@ function ownedSet(ids: string[]) {
   return new Set(ids)
 }
 
+function teamRoster(ids: string[]) {
+  return ids.map((id) => CHARACTER_BY_ID[id]).filter(Boolean).filter(isRecommendedForTeams)
+}
+
+function rosterScore(members: Character[]) {
+  return members.reduce((sum, item) => sum + item.power + (item.rarity === 5 ? 4 : 0), 0)
+}
+
 function hasSustain(members: Character[]) {
   return members.some((item) => item.roles.includes('healer') || item.roles.includes('shielder'))
 }
@@ -82,7 +90,7 @@ function greedyTeam(
   required: Array<(item: Character) => boolean> = [],
 ): TeamPlan {
   const available = pool.filter((item) => !used.has(item.id))
-  const ranked = [...available].sort((a, b) => prefer(b) - prefer(a) || b.power - a.power)
+  const ranked = [...available].sort((a, b) => prefer(b) - prefer(a) || b.rarity - a.rarity || b.power - a.power)
   const members: Character[] = []
   const take = (predicate: (item: Character) => boolean) => {
     const found = ranked.find((item) => !members.includes(item) && predicate(item))
@@ -322,7 +330,7 @@ function templateFills(pool: Set<string>, template: Template) {
       fills.push({
         name: template.name,
         members,
-        score: template.score + members.reduce((sum, item) => sum + item.power, 0),
+        score: template.score + rosterScore(members),
         notes: template.notes,
         viable: canFullStar(members),
       })
@@ -409,17 +417,18 @@ function listViableTeams(
   })
 
   const consider = (members: Character[]) => {
+    if (!members.every(isRecommendedForTeams)) return
     if (!canFullStar(members) || !fits(members)) return
     const carry = carryOf(members)
     addTeam(
       found,
       members,
       `${carry.name}队`,
-      members.reduce((sum, item) => sum + item.power, 0),
+      rosterScore(members),
     )
   }
 
-  const ranked = [...owned].sort((a, b) => b.power - a.power || b.rarity - a.rarity)
+  const ranked = [...owned].sort((a, b) => b.rarity - a.rarity || b.power - a.power)
   const poolChars: Character[] = []
   const take = (predicate: (item: Character) => boolean) => {
     ranked.forEach((item) => {
@@ -482,7 +491,7 @@ function planFloorTeams(
   firstScene: string,
   secondScene: string,
 ): AbyssFloorPlan {
-  const owned = ownedIds.map((id) => CHARACTER_BY_ID[id]).filter(Boolean)
+  const owned = teamRoster(ownedIds)
   const first = withRotations(listViableTeams(owned, firstTemplates, firstFits, firstFallback), firstScene)
   const second = withRotations(listViableTeams(owned, secondTemplates, secondFits, secondFallback), secondScene)
   let lineups = pairLineups(first, second)
@@ -514,13 +523,13 @@ function planFloorTeams(
     ]
   }
   const warnings: string[] = []
-  if (owned.length < 8) warnings.push(`第${floor}层满星需要上下半各4人且不能重复，当前勾选不足8人。`)
+  if (owned.length < 8) warnings.push(`第${floor}层满星需要上下半各4人且不能重复。推荐只使用五星和常用四星，当前可用角色不足8人。`)
   if (!lineups.some((lineup) => lineup.viable)) warnings.push(`第${floor}层还没有凑齐上下半角色不重复的满星阵容。`)
   return { floor, lineups, warnings }
 }
 
 export function planAbyss(ownedIds: string[]): AbyssPlan {
-  const owned = ownedIds.map((id) => CHARACTER_BY_ID[id]).filter(Boolean)
+  const owned = teamRoster(ownedIds)
   const floor11 = planFloorTeams(
     ownedIds,
     11,
@@ -553,7 +562,7 @@ export function planAbyss(ownedIds: string[]): AbyssPlan {
 }
 
 function theaterScore(character: Character, prefer: string[]) {
-  let score = character.power
+  let score = character.power + (character.rarity === 5 ? 4 : 0)
   prefer.forEach((tag) => {
     if (character.element === tag || character.tags.includes(tag) || character.weapon === '弓' && tag === 'bow' || character.weapon === '双手剑' && tag === 'claymore') {
       score += 4
@@ -580,7 +589,7 @@ function matchesPrefer(character: Character, prefer: string[]) {
 }
 
 function pickActTeam(eligible: Character[], prefer: string[], boss: boolean): TeamPlan {
-  const ranked = [...eligible].sort((a, b) => theaterScore(b, prefer) - theaterScore(a, prefer) || b.rarity - a.rarity)
+  const ranked = [...eligible].filter(isRecommendedForTeams).sort((a, b) => theaterScore(b, prefer) - theaterScore(a, prefer) || b.rarity - a.rarity)
   const members: Character[] = []
   const take = (predicate: (item: Character) => boolean) => {
     const found = ranked.find((item) => !members.includes(item) && predicate(item))
@@ -608,7 +617,9 @@ function pickActTeam(eligible: Character[], prefer: string[], boss: boolean): Te
 
 function listTheaterTeams(eligible: Character[], prefer: string[], boss: boolean, fallback: TeamPlan) {
   const found = new Map<string, TeamPlan>()
+  const recommended = eligible.filter(isRecommendedForTeams)
   const consider = (members: Character[]) => {
+    if (!members.every(isRecommendedForTeams)) return
     if (!hasCarry(members) || carryOf(members).power < 7) return
     if (members.reduce((sum, item) => sum + item.power, 0) < 26) return
     if (members.filter((item) => item.roles.includes('dps')).length > 2) return
@@ -623,7 +634,7 @@ function listTheaterTeams(eligible: Character[], prefer: string[], boss: boolean
     )
   }
 
-  const ranked = [...eligible].sort((a, b) => theaterScore(b, prefer) - theaterScore(a, prefer) || b.power - a.power)
+  const ranked = [...recommended].sort((a, b) => theaterScore(b, prefer) - theaterScore(a, prefer) || b.rarity - a.rarity || b.power - a.power)
   const poolChars: Character[] = []
   const take = (predicate: (item: Character) => boolean) => {
     ranked.forEach((item) => {
@@ -631,7 +642,7 @@ function listTheaterTeams(eligible: Character[], prefer: string[], boss: boolean
       poolChars.push(item)
     })
   }
-  if (eligible.length <= 16) poolChars.push(...eligible)
+  if (recommended.length <= 16) poolChars.push(...recommended)
   else {
     take(isCarry)
     take((item) => item.roles.includes('healer') || item.roles.includes('shielder'))

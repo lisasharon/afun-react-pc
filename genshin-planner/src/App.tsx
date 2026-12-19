@@ -128,7 +128,11 @@ export default function App() {
   const [rosterOpen, setRosterOpen] = useState(true)
   const [abyssTeamsOpen, setAbyssTeamsOpen] = useState(true)
   const [theaterTeamsOpen, setTheaterTeamsOpen] = useState(true)
-  const [currentBannerOpen, setCurrentBannerOpen] = useState(true)
+  const [bannerOpen, setBannerOpen] = useState({
+    current: true,
+    previous: true,
+    next: true,
+  })
   const [elementOpen, setElementOpen] = useState<Record<Element, boolean>>({
     pyro: true,
     hydro: true,
@@ -202,27 +206,28 @@ export default function App() {
       </header>
 
       <section className="panel banners">
-        {[BANNERS.current, BANNERS.previous, BANNERS.next].map((group) => {
-          const isCurrent = group.title === BANNERS.current.title
-          const open = !isCurrent || currentBannerOpen
+        {([
+          ['current', BANNERS.current],
+          ['previous', BANNERS.previous],
+          ['next', BANNERS.next],
+        ] as const).map(([key, group]) => {
+          const open = bannerOpen[key]
           return (
             <div key={group.title} className="banner-group">
               <div className="panel-head">
                 <h2>{group.title}</h2>
-                {isCurrent && (
-                  <button
-                    type="button"
-                    className="ghost fold-toggle"
-                    aria-expanded={currentBannerOpen}
-                    aria-controls="current-banner-details"
-                    onClick={() => setCurrentBannerOpen((value) => !value)}
-                  >
-                    {currentBannerOpen ? '收起' : '展开'}
-                  </button>
-                )}
+                <button
+                  type="button"
+                  className="ghost fold-toggle"
+                  aria-expanded={open}
+                  aria-controls={`${key}-banner-details`}
+                  onClick={() => setBannerOpen((current) => ({ ...current, [key]: !current[key] }))}
+                >
+                  {open ? '收起' : '展开'}
+                </button>
               </div>
               {open && (
-                <div id={isCurrent ? 'current-banner-details' : undefined}>
+                <div id={`${key}-banner-details`}>
                   <p>{group.period}</p>
                   <div className="banner-grid">
                     {group.characters.map((item) => {
@@ -502,7 +507,7 @@ export default function App() {
                     ))}
                   </ul>
                 )}
-                <p>每套阵容都同时给出上半和下半，同一角色不会出现在两队里。</p>
+                <p>每套阵容都同时给出上半和下半，同一角色不会出现在两队里。推荐优先使用五星和常用四星。</p>
                 {abyss.floors.map((floor) => {
                   const viableCount = floor.lineups.filter((lineup) => lineup.viable).length
                   return (
@@ -548,7 +553,7 @@ export default function App() {
                     ))}
                   </ul>
                 )}
-                <p>每位角色有2点活力。下面按幕列出当前可上场角色能组成的全部满星队伍，实战里再按活力挑选。</p>
+                <p>每位角色有2点活力。下面按幕列出五星和常用四星能组成的全部满星队伍，实战里再按活力挑选。</p>
                 <div className="act-plans">
                   {theater.acts.map((act) => (
                     <TeamList key={act.name} teams={act.teams} label={`${act.name} · ${act.boss}`} />
