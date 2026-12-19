@@ -1,5 +1,6 @@
 import { CHARACTER_BY_ID, type Character } from '../data/characters'
 import { THEATER } from '../data/season'
+import { rotationNotes } from './rotations'
 
 export interface TeamPlan {
   name: string
@@ -479,6 +480,11 @@ export function planAbyss(ownedIds: string[]): AbyssPlan {
     warnings.push('第12层下半没有风元素，凛狼分身和场上风伤加成都会很难处理。')
   }
 
+  floor11.first = { ...floor11.first, notes: rotationNotes(floor11.first.members, '11-first') }
+  floor11.second = { ...floor11.second, notes: rotationNotes(floor11.second.members, '11-second') }
+  floor12.first = { ...floor12.first, notes: rotationNotes(floor12.first.members, '12-first') }
+  floor12.second = { ...floor12.second, notes: rotationNotes(floor12.second.members, '12-second') }
+
   return { floors: [floor11, floor12], warnings }
 }
 
@@ -555,12 +561,15 @@ export function planTheater(ownedIds: string[], useOpeningTrials: boolean): Thea
     planned.set(act.name, pickActTeam(eligible, stamina, act.prefer, bossActs.has(act.name)))
   })
 
-  const acts = THEATER.acts.map((act) => ({
-    name: act.name,
-    boss: act.boss,
-    tip: act.tip,
-    team: planned.get(act.name) ?? pickActTeam(eligible, stamina, act.prefer, bossActs.has(act.name)),
-  }))
+  const acts = THEATER.acts.map((act) => {
+    const team = planned.get(act.name) ?? pickActTeam(eligible, stamina, act.prefer, bossActs.has(act.name))
+    return {
+      name: act.name,
+      boss: act.boss,
+      tip: act.tip,
+      team: { ...team, notes: rotationNotes(team.members, act.name) },
+    }
+  })
 
   return { eligible, ownedEligible, missingOpening, acts, warnings }
 }

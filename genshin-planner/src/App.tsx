@@ -53,11 +53,12 @@ function TeamCard({ team, label }: { team: TeamPlan; label: string }) {
           </li>
         ))}
       </ul>
-      <ul className="notes">
+      <p className="rotation-title">输出手法</p>
+      <ol className="notes rotation">
         {team.notes.map((note) => (
           <li key={note}>{note}</li>
         ))}
-      </ul>
+      </ol>
     </article>
   )
 }
