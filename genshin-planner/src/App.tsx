@@ -63,23 +63,6 @@ function TeamCard({ team, label }: { team: TeamPlan; label: string }) {
   )
 }
 
-function TeamList({ teams, label }: { teams: TeamPlan[]; label: string }) {
-  const viableCount = teams.filter((team) => team.viable).length
-  return (
-    <div className="half-plan">
-      <h4>
-        {label}
-        {viableCount > 0 ? ` · 最强 ${viableCount} 队可打满星` : ' · 暂无满星队伍'}
-      </h4>
-      <div className="team-list">
-        {teams.map((team) => (
-          <TeamCard key={`${label}-${team.members.map((member) => member.id).join('-')}`} team={team} label={label} />
-        ))}
-      </div>
-    </div>
-  )
-}
-
 function LineupList({
   lineups,
   floor,
@@ -603,11 +586,22 @@ export default function App() {
                       ))}
                     </ul>
                   )}
-                  <p>每位角色有2点活力。下面按幕列出五星和常用四星里最强的3队，只换一个角色的相近队伍会合并，括号里是可以替换的角色。实战里再按活力挑选。</p>
+                  <p>每位角色有2点活力，每出战一次消耗1点。下面按第1幕到第10幕给出一套连贯分配：普通幕优先用较弱角色，第3、6、8、9、10幕再上强力角色。</p>
                   <div className="act-plans">
-                    {theater.acts.map((act) => (
-                      <TeamList key={act.name} teams={act.teams} label={`${act.name} · ${act.boss}`} />
-                    ))}
+                    {theater.acts.map((act) => {
+                      const team = act.teams[0]
+                      return (
+                        <div key={act.name} className="half-plan">
+                          <h4>
+                            {act.name} · {act.boss}
+                            {team?.viable ? ' · 可打满星' : ' · 过渡配置'}
+                          </h4>
+                          <p className="act-tip">{act.tip}</p>
+                          {team && <TeamCard team={team} label={act.name} />}
+                          <p className="stamina-note">{act.staminaNote}</p>
+                        </div>
+                      )
+                    })}
                   </div>
                 </div>
               )}

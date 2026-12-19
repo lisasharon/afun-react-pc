@@ -236,6 +236,13 @@ button {
   font-family: "Noto Serif SC", "Songti SC", serif;
 }
 
+.act-tip, .stamina-note {
+  margin: 8px 0 0;
+  color: #c9d3e2;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
 .lineup-card h3 {
   margin: 0;
   font-family: "Noto Serif SC", "Songti SC", serif;

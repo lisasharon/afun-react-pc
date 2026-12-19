@@ -34,6 +34,7 @@ export interface TheaterActPlan {
   boss: string
   tip: string
   teams: TeamPlan[]
+  staminaNote: string
 }
 
 export interface TheaterPlan {
@@ -494,31 +495,6 @@ function addSubstitute(team: TeamPlan, slotId: string, replacement: Character) {
   }
 }
 
-function mergeTeamSubstitute(base: TeamPlan, other: TeamPlan) {
-  const { removed, added } = swappedMembers(base.members, other.members)
-  if (removed.length !== 1 || added.length !== 1) return null
-  return addSubstitute(base, removed[0].id, added[0])
-}
-
-function clusterTeams(teams: TeamPlan[], limit = TOP_TEAM_COUNT) {
-  const groups: TeamPlan[] = []
-  teams.forEach((team) => {
-    const host = groups.find((group) => {
-      const { removed, added } = swappedMembers(group.members, team.members)
-      return removed.length <= 1 && added.length <= 1
-    })
-    if (!host) {
-      if (groups.length < limit) groups.push({ ...team, substitutes: team.substitutes ?? {} })
-      return
-    }
-    const merged = mergeTeamSubstitute(host, team)
-    if (!merged) return
-    const index = groups.indexOf(host)
-    groups[index] = merged
-  })
-  return groups
-}
-
 function lineupMembers(lineup: AbyssLineup) {
   return [...lineup.first.members, ...lineup.second.members]
 }
@@ -699,71 +675,164 @@ function matchesPrefer(character: Character, prefer: string[]) {
   })
 }
 
-function pickActTeam(eligible: Character[], prefer: string[], boss: boolean): TeamPlan {
-  const ranked = [...eligible].filter(isRecommendedForTeams).sort((a, b) => theaterScore(b, prefer) - theaterScore(a, prefer) || b.rarity - a.rarity)
-  const members: Character[] = []
-  const take = (predicate: (item: Character) => boolean) => {
-    const found = ranked.find((item) => !members.includes(item) && predicate(item))
-    if (found) members.push(found)
+const THEATER_PRIORITY_ACTS = ['第10幕', '第8幕', '第9幕', '第6幕', '第3幕']
+const THEATER_BOSS_ACTS = new Set(['第3幕', '第6幕', '第8幕', '第10幕'])
+
+function theaterRoster(eligible: Character[]) {
+  const recommended = eligible.filter(isRecommendedForTeams)
+  if (recommended.length >= 20) return recommended
+  const extras = eligible
+    .filter((item) => !isRecommendedForTeams(item))
+    .sort((a, b) => b.power - a.power || b.rarity - a.rarity)
+  return [...recommended, ...extras]
+}
+
+function theaterNeedsSustain(prefer: string[], boss: boolean) {
+  return boss || prefer.includes('heal') || prefer.includes('shield')
+}
+
+function theaterTeamReady(members: Character[], prefer: string[], boss: boolean) {
+  if (members.length !== 4 || !hasCarry(members)) return false
+  if (carryOf(members).power < (boss ? 7 : 6)) return false
+  if (members.filter((item) => item.roles.includes('dps')).length > 2) return false
+  if (theaterNeedsSustain(prefer, boss) && !hasSustain(members)) return false
+  const power = members.reduce((sum, item) => sum + item.power, 0)
+  return power >= (boss ? 26 : 22)
+}
+
+function assignedTheaterScore(members: Character[], prefer: string[], boss: boolean, spend: boolean) {
+  const preferHits = members.filter((item) => matchesPrefer(item, prefer)).length
+  const power = members.reduce((sum, item) => sum + item.power, 0)
+  const carryPower = members.length > 0 ? carryOf(members).power : 0
+  if (spend) {
+    return members.reduce((sum, item) => sum + theaterScore(item, prefer), 0) + preferHits * 8 + carryPower * 2 + (boss ? 4 : 0)
   }
-  take((item) => item.roles.includes('dps') || (item.roles.includes('subdps') && item.power >= 7))
-  if (prefer.includes('heal')) take((item) => item.roles.includes('healer'))
-  else take((item) => item.roles.includes('healer') || item.roles.includes('shielder'))
-  while (members.length < 4 && members.length < ranked.length) {
-    const next = ranked.find((item) => !members.includes(item))
-    if (!next) break
-    members.push(next)
+  return preferHits * 12 + (hasCarry(members) ? 10 : 0) + (hasSustain(members) ? 8 : 0) + carryPower - power
+}
+
+function theaterCandidatePool(pool: Character[], prefer: string[], spend: boolean) {
+  if (pool.length <= 18) return pool
+  const ranked = [...pool].sort((a, b) => theaterScore(b, prefer) - theaterScore(a, prefer) || b.power - a.power)
+  if (spend) return ranked.slice(0, 16)
+  const picked: Character[] = []
+  const take = (items: Character[]) => {
+    items.forEach((item) => {
+      if (picked.length >= 16 || picked.some((chosen) => chosen.id === item.id)) return
+      picked.push(item)
+    })
   }
-  const complete = members.length === 4
-  const notes = ['从当前勾选且可上场的角色里，按本幕机制挑选。']
-  if (!complete) notes.push('可上场角色不足4人，先列出目前能用的角色。')
+  take([...pool].sort((a, b) => a.power - b.power || a.rarity - b.rarity))
+  take(ranked.filter(isCarry))
+  take(ranked.filter((item) => item.roles.includes('healer') || item.roles.includes('shielder')))
+  take(ranked)
+  return picked
+}
+
+function bestTheaterTeam(pool: Character[], prefer: string[], boss: boolean, spend: boolean): TeamPlan {
+  if (pool.length === 0) {
+    return { name: '人数不足', members: [], score: 0, notes: [], viable: false }
+  }
+  if (pool.length < 4) {
+    return {
+      name: '人数不足',
+      members: pool,
+      score: pool.reduce((sum, item) => sum + item.power, 0),
+      notes: [],
+      viable: false,
+    }
+  }
+
+  const search = theaterCandidatePool(pool, prefer, spend)
+  let best: Character[] = search.slice(0, 4)
+  let bestScore = -Infinity
+  let bestReady = false
+  forEachCombination(search, 4, (chosen) => {
+    const members = [...chosen]
+    const ready = theaterTeamReady(members, prefer, boss)
+    const score = assignedTheaterScore(members, prefer, boss, spend) + (ready ? 1000 : 0)
+    if (Number(ready) > Number(bestReady) || (ready === bestReady && score > bestScore)) {
+      best = members
+      bestScore = score
+      bestReady = ready
+    }
+  })
+  const carry = carryOf(best)
   return {
-    name: boss ? '首领幕过渡队' : '普通幕过渡队',
-    members,
-    score: members.reduce((sum, item) => sum + item.power, 0),
-    notes,
-    viable: false,
+    name: `${carry.name}队`,
+    members: best,
+    score: best.reduce((sum, item) => sum + item.power, 0),
+    notes: [],
+    viable: bestReady,
   }
 }
 
-function listTheaterTeams(eligible: Character[], prefer: string[], boss: boolean, fallback: TeamPlan) {
-  const found = new Map<string, TeamPlan>()
-  const recommended = eligible.filter(isRecommendedForTeams)
-  const consider = (members: Character[]) => {
-    if (!members.every(isRecommendedForTeams)) return
-    if (!hasCarry(members) || carryOf(members).power < 7) return
-    if (members.reduce((sum, item) => sum + item.power, 0) < 26) return
-    if (members.filter((item) => item.roles.includes('dps')).length > 2) return
-    if ((boss || prefer.includes('heal') || prefer.includes('shield')) && !hasSustain(members)) return
-    if (!members.some((item) => matchesPrefer(item, prefer))) return
-    const carry = carryOf(members)
-    addTeam(
-      found,
-      members,
-      `${carry.name}队`,
-      members.reduce((sum, item) => sum + theaterScore(item, prefer), 0),
-    )
-  }
+function remainingVigor(vigor: Map<string, number>) {
+  return [...vigor.values()].reduce((sum, value) => sum + value, 0)
+}
 
-  const ranked = [...recommended].sort((a, b) => theaterScore(b, prefer) - theaterScore(a, prefer) || b.rarity - a.rarity || b.power - a.power)
-  const poolChars: Character[] = []
-  const take = (predicate: (item: Character) => boolean) => {
-    ranked.forEach((item) => {
-      if (poolChars.length >= 16 || poolChars.some((picked) => picked.id === item.id) || !predicate(item)) return
-      poolChars.push(item)
+function reserveForLaterActs(
+  actIndex: number,
+  roster: Character[],
+  vigor: Map<string, number>,
+) {
+  const later = THEATER.acts.slice(actIndex + 1)
+  const laterPriority = THEATER_PRIORITY_ACTS.filter((name) => later.some((act) => act.name === name))
+  const total = remainingVigor(vigor)
+  const priorityNeed = laterPriority.length * 4
+  let budget = Math.min(priorityNeed, Math.max(0, total - 4))
+  const reserved = new Map<string, number>()
+
+  laterPriority.forEach((name) => {
+    if (budget <= 0) return
+    const act = THEATER.acts.find((item) => item.name === name)
+    if (!act) return
+    const available = roster.filter((item) => (vigor.get(item.id) ?? 0) > (reserved.get(item.id) ?? 0))
+    const team = bestTheaterTeam(available, act.prefer, true, true)
+    team.members.slice(0, Math.min(4, budget)).forEach((member) => {
+      reserved.set(member.id, (reserved.get(member.id) ?? 0) + 1)
+      budget -= 1
     })
-  }
-  if (recommended.length <= 16) poolChars.push(...recommended)
-  else {
-    take(isCarry)
-    take((item) => item.roles.includes('healer') || item.roles.includes('shielder'))
-    take((item) => matchesPrefer(item, prefer))
-    take(() => true)
-  }
-  forEachCombination(poolChars, 4, consider)
+  })
+  return reserved
+}
 
-  const teams = clusterTeams([...found.values()].sort((a, b) => b.score - a.score))
-  return teams.length > 0 ? teams : [fallback]
+function usableWithReserve(
+  roster: Character[],
+  vigor: Map<string, number>,
+  reserved: Map<string, number>,
+  allowReserved: boolean,
+) {
+  const usable = roster.filter((item) => (vigor.get(item.id) ?? 0) > (reserved.get(item.id) ?? 0))
+  if (usable.length >= 4 || !allowReserved) return usable
+  const relaxed = [...usable]
+  const blocked = roster
+    .filter((item) => (vigor.get(item.id) ?? 0) > 0 && !relaxed.some((chosen) => chosen.id === item.id))
+    .sort((a, b) => a.power - b.power || a.rarity - b.rarity)
+  blocked.forEach((item) => {
+    if (relaxed.length >= 4) return
+    relaxed.push(item)
+  })
+  return relaxed
+}
+
+function staminaNote(
+  members: Character[],
+  vigor: Map<string, number>,
+  reserved: Map<string, number>,
+  roster: Character[],
+) {
+  if (members.length === 0) return '这一幕已经没有剩余活力可用的角色。'
+  const after = members.map((member) => `${member.name}剩${vigor.get(member.id) ?? 0}点`)
+  const saved = roster
+    .filter((item) => (reserved.get(item.id) ?? 0) > 0 && (vigor.get(item.id) ?? 0) > 0)
+    .sort((a, b) => b.power - a.power)
+    .slice(0, 6)
+    .map((item) => item.name)
+  const usedUp = members.filter((member) => (vigor.get(member.id) ?? 0) === 0).map((member) => member.name)
+  const parts = [`本幕出战后：${after.join('、')}。`]
+  if (usedUp.length > 0) parts.push(`${usedUp.join('、')}的活力已经用完。`)
+  if (saved.length > 0) parts.push(`后面首领幕先留着：${saved.join('、')}。`)
+  return parts.join('')
 }
 
 export function planTheater(ownedIds: string[], useOpeningTrials: boolean): TheaterPlan {
@@ -779,25 +848,42 @@ export function planTheater(ownedIds: string[], useOpeningTrials: boolean): Thea
   const ownedEligible = eligible.filter((item) => owned.has(item.id))
   const missingOpening = THEATER.opening.filter((id) => !owned.has(id)).map((id) => CHARACTER_BY_ID[id])
   const warnings: string[] = []
+  const roster = theaterRoster(eligible)
 
   if (ownedEligible.length < 8) warnings.push('简单难度至少需要8名符合条件的角色。开幕试用可以补足开幕位，但不能代替整队人数。')
   if (ownedEligible.length < 16) warnings.push('困难难度需要16名角色。当前可用人数还不够冲更高难度。')
   if (ownedEligible.length < 22) warnings.push('幻想真境的月谕满星通常要准备22名以上角色，并给每人留出轮换。')
+  if (roster.length * 2 < 40) {
+    warnings.push(`每位角色只有2点活力，10幕共要上场40人次。当前可分配角色只有${roster.length}人，后面几幕可能凑不齐4人。`)
+  }
 
-  const bossActs = new Set(['第3幕', '第6幕', '第8幕', '第10幕'])
-  const acts = THEATER.acts.map((act) => {
-    const boss = bossActs.has(act.name)
-    const teams = listTheaterTeams(eligible, act.prefer, boss, pickActTeam(eligible, act.prefer, boss)).map((team) => ({
-      ...team,
-      notes: rotationNotes(team.members, act.name),
-    }))
+  const vigor = new Map(roster.map((item) => [item.id, 2]))
+  const acts = THEATER.acts.map((act, actIndex) => {
+    const boss = THEATER_BOSS_ACTS.has(act.name)
+    const priority = THEATER_PRIORITY_ACTS.includes(act.name)
+    const reserved = reserveForLaterActs(actIndex, roster, vigor)
+    const usable = usableWithReserve(roster, vigor, reserved, priority)
+    const team = bestTheaterTeam(usable, act.prefer, boss || priority, priority)
+    team.members.forEach((member) => {
+      vigor.set(member.id, Math.max(0, (vigor.get(member.id) ?? 0) - 1))
+    })
+    const notes = rotationNotes(team.members, act.name)
+    if (!priority) notes.unshift('这一幕先用还能上场的较弱角色，把强力角色留给后面的首领幕。')
+    if (team.members.length < 4) notes.push('剩余活力不够4人，先列出目前还能上场的角色。')
     return {
       name: act.name,
       boss: act.boss,
       tip: act.tip,
-      teams,
+      teams: [{ ...team, notes }],
+      staminaNote: staminaNote(team.members, vigor, reserved, roster),
     }
   })
+
+  const overused = roster.filter((item) => (vigor.get(item.id) ?? 0) < 0)
+  if (overused.length > 0) warnings.push('有角色被分配超过2次，请重新生成。')
+  if (acts.some((act) => !act.teams[0]?.viable)) {
+    warnings.push('有的幕次还凑不齐能打满星的4人队，通常是可上场角色或剩余活力不够。')
+  }
 
   return { eligible, ownedEligible, missingOpening, acts, warnings }
 }
