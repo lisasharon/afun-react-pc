@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { CHARACTERS, ELEMENTS, iconUrl, type Character, type Element } from './data/characters'
-import { ABYSS, THEATER } from './data/season'
+import { ABYSS, BANNERS, THEATER } from './data/season'
 import { planAbyss, planTheater, type TeamPlan } from './lib/teams'
 import './App.css'
 
@@ -118,6 +118,54 @@ export default function App() {
         </div>
       </header>
 
+      <section className="panel banners">
+        <p className="eyebrow">{BANNERS.version}</p>
+        <h2>{BANNERS.title}</h2>
+        <p>{BANNERS.period}</p>
+        <p>{BANNERS.note}</p>
+        <div className="banner-grid">
+          {BANNERS.featured.map((item) => {
+            const character = CHARACTERS.find((entry) => entry.id === item.id)
+            if (!character) return null
+            const ownedNow = ownedSet.has(character.id)
+            return (
+              <article key={item.id} className="banner-card featured">
+                <Avatar character={character} />
+                <div>
+                  <p className="eyebrow">{item.kind}</p>
+                  <h3>{character.name}</h3>
+                  <p>{item.banner} · {ELEMENTS.find((entry) => entry.id === character.element)?.name} · {character.weapon}</p>
+                  <span className={ownedNow ? 'badge ok' : 'badge warn'}>{ownedNow ? '已持有' : '未持有'}</span>
+                </div>
+              </article>
+            )
+          })}
+        </div>
+        <h3 className="banner-subtitle">常驻与歪池也可能抽到</h3>
+        <div className="banner-grid standard">
+          {BANNERS.standard.map((id) => {
+            const character = CHARACTERS.find((entry) => entry.id === id)
+            if (!character) return null
+            const ownedNow = ownedSet.has(character.id)
+            return (
+              <article key={id} className="banner-card">
+                <Avatar character={character} />
+                <div>
+                  <h3>{character.name}</h3>
+                  <p>{ELEMENTS.find((entry) => entry.id === character.element)?.name} · {character.weapon}</p>
+                  <span className={ownedNow ? 'badge ok' : 'badge warn'}>{ownedNow ? '已持有' : '未持有'}</span>
+                </div>
+              </article>
+            )
+          })}
+        </div>
+        <p className="next-phase">
+          下一期尚未开放，预计 {BANNERS.nextPhase.period} 复刻
+          {BANNERS.nextPhase.characters.map((id) => CHARACTERS.find((entry) => entry.id === id)?.name).filter(Boolean).join('、')}
+          。
+        </p>
+      </section>
+
       <section className="season-grid">
         <article className="panel">
           <p className="eyebrow">{ABYSS.version}</p>
@@ -226,6 +274,7 @@ export default function App() {
                       <Avatar character={character} />
                       <span className="char-name">{character.name}</span>
                       <span className="char-meta">{character.rarity}星 · {character.weapon}</span>
+                      {BANNERS.featured.some((item) => item.id === character.id) && <span className="pickup">本期UP</span>}
                     </label>
                   )
                 })}

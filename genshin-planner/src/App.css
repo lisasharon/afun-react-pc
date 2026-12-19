@@ -226,6 +226,66 @@ button {
   color: #f0c48a;
 }
 
+.banners {
+  margin-top: 16px;
+}
+
+.banner-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.banner-grid.standard {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.banner-card {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 12px;
+  border-radius: 16px;
+  background: #121a28;
+}
+
+.banner-card.featured {
+  border: 1px solid rgba(228, 201, 138, 0.45);
+}
+
+.banner-card h3, .banner-subtitle {
+  margin: 0;
+  font-family: "Noto Serif SC", "Songti SC", serif;
+}
+
+.banner-card p {
+  margin: 4px 0 8px;
+}
+
+.banner-card .badge {
+  margin-left: 0;
+}
+
+.banner-subtitle {
+  margin-top: 20px;
+}
+
+.next-phase {
+  margin-top: 16px;
+}
+
+.pickup {
+  color: #e4c98a;
+  font-size: 12px;
+}
+
+@media (max-width: 860px) {
+  .banner-grid, .banner-grid.standard {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-width: 860px) {
   .season-grid, .team-grid, .team-members {
     grid-template-columns: 1fr;

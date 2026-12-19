@@ -1,3 +1,19 @@
+export const BANNERS = {
+  title: '本期可抽取的五星角色',
+  version: '7.3 第一期',
+  period: '2026年12月16日版本更新后 至 2027年1月5日 17:59（服务器时间）',
+  note: '本期没有集录祈愿。角色活动祈愿与角色活动祈愿-2共用保底。限定五星不会进入常驻祈愿。',
+  featured: [
+    { id: 'anastasya', banner: '极夜初晓时', kind: '角色活动祈愿' },
+    { id: 'danica', banner: '奉星执仪', kind: '角色活动祈愿-2' },
+  ],
+  standard: ['jean', 'mona', 'keqing', 'qiqi', 'diluc', 'tighnari', 'dehya', 'mizuki'],
+  nextPhase: {
+    period: '2027年1月5日 18:00 起',
+    characters: ['nicole', 'varka'],
+  },
+}
+
 export const ABYSS = {
   title: '深境螺旋',
   period: '第60期 · 2026年12月16日 至 2027年1月16日重置前',
