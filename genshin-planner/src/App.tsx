@@ -45,7 +45,14 @@ function TeamCard({ team, label }: { team: TeamPlan; label: string }) {
         <h3>{team.name}</h3>
         <span className={team.viable ? 'badge ok' : 'badge warn'}>{team.viable ? '可打满星' : '过渡配置'}</span>
       </header>
-      <p className="team-names">{team.members.map((member) => member.name).join('、')}</p>
+      <p className="team-names">
+        {team.members.map((member) => {
+          const substitutes = team.substitutes?.[member.id] ?? []
+          return substitutes.length > 0
+            ? `${member.name}（${substitutes.map((item) => item.name).join('、')}）`
+            : member.name
+        }).join('、')}
+      </p>
       <p className="rotation-title">输出手法</p>
       <ol className="notes rotation">
         {team.notes.map((note, index) => (
@@ -521,7 +528,7 @@ export default function App() {
                     ))}
                   </ul>
                 )}
-                <p>每套阵容都同时给出上半和下半，同一角色不会出现在两队里。推荐优先使用五星和常用四星，每层只列出最强的5套。</p>
+                <p>每套阵容都同时给出上半和下半，同一角色不会出现在两队里。推荐优先使用五星和常用四星，每层只列出最强的5套。只换一个角色的相近阵容会合并，括号里是可以替换的角色。</p>
                 {abyss.floors.map((floor) => {
                   const viableCount = floor.lineups.filter((lineup) => lineup.viable).length
                   const open = floorOpen[floor.floor] ?? true
@@ -583,7 +590,7 @@ export default function App() {
                     ))}
                   </ul>
                 )}
-                <p>每位角色有2点活力。下面按幕列出五星和常用四星里最强的5队，实战里再按活力挑选。</p>
+                <p>每位角色有2点活力。下面按幕列出五星和常用四星里最强的5队，只换一个角色的相近队伍会合并，括号里是可以替换的角色。实战里再按活力挑选。</p>
                 <div className="act-plans">
                   {theater.acts.map((act) => (
                     <TeamList key={act.name} teams={act.teams} label={`${act.name} · ${act.boss}`} />

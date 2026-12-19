@@ -8,6 +8,7 @@ export interface TeamPlan {
   score: number
   notes: string[]
   viable: boolean
+  substitutes?: Record<string, Character[]>
 }
 
 export interface AbyssLineup {
@@ -462,12 +463,104 @@ function lineupKey(first: TeamPlan, second: TeamPlan) {
 }
 
 const TOP_TEAM_COUNT = 5
+const LINEUP_CANDIDATE_COUNT = 80
+const MAX_SUBSTITUTES = 3
+
+function memberIds(members: Character[]) {
+  return members.map((item) => item.id)
+}
+
+function swappedMembers(base: Character[], other: Character[]) {
+  const baseIds = new Set(memberIds(base))
+  const otherIds = new Set(memberIds(other))
+  const removed = base.filter((item) => !otherIds.has(item.id))
+  const added = other.filter((item) => !baseIds.has(item.id))
+  return { removed, added }
+}
+
+function addSubstitute(team: TeamPlan, slotId: string, replacement: Character) {
+  const current = team.substitutes?.[slotId] ?? []
+  if (current.some((item) => item.id === replacement.id) || team.members.some((item) => item.id === replacement.id)) {
+    return team
+  }
+  return {
+    ...team,
+    substitutes: {
+      ...team.substitutes,
+      [slotId]: [...current, replacement]
+        .sort((a, b) => b.rarity - a.rarity || b.power - a.power)
+        .slice(0, MAX_SUBSTITUTES),
+    },
+  }
+}
+
+function mergeTeamSubstitute(base: TeamPlan, other: TeamPlan) {
+  const { removed, added } = swappedMembers(base.members, other.members)
+  if (removed.length !== 1 || added.length !== 1) return null
+  return addSubstitute(base, removed[0].id, added[0])
+}
+
+function clusterTeams(teams: TeamPlan[], limit = TOP_TEAM_COUNT) {
+  const groups: TeamPlan[] = []
+  teams.forEach((team) => {
+    const host = groups.find((group) => {
+      const { removed, added } = swappedMembers(group.members, team.members)
+      return removed.length <= 1 && added.length <= 1
+    })
+    if (!host) {
+      if (groups.length < limit) groups.push({ ...team, substitutes: team.substitutes ?? {} })
+      return
+    }
+    const merged = mergeTeamSubstitute(host, team)
+    if (!merged) return
+    const index = groups.indexOf(host)
+    groups[index] = merged
+  })
+  return groups
+}
+
+function lineupMembers(lineup: AbyssLineup) {
+  return [...lineup.first.members, ...lineup.second.members]
+}
+
+function mergeLineupSubstitute(base: AbyssLineup, other: AbyssLineup) {
+  const { removed, added } = swappedMembers(lineupMembers(base), lineupMembers(other))
+  if (removed.length !== 1 || added.length !== 1) return null
+  const slot = removed[0]
+  const replacement = added[0]
+  if (base.first.members.some((item) => item.id === slot.id)) {
+    return { ...base, first: addSubstitute(base.first, slot.id, replacement) }
+  }
+  if (base.second.members.some((item) => item.id === slot.id)) {
+    return { ...base, second: addSubstitute(base.second, slot.id, replacement) }
+  }
+  return null
+}
+
+function clusterLineups(lineups: AbyssLineup[], limit = TOP_TEAM_COUNT) {
+  const groups: AbyssLineup[] = []
+  lineups.forEach((lineup) => {
+    const host = groups.find((group) => {
+      const { removed, added } = swappedMembers(lineupMembers(group), lineupMembers(lineup))
+      return removed.length <= 1 && added.length <= 1
+    })
+    if (!host) {
+      if (groups.length < limit) groups.push(lineup)
+      return
+    }
+    const merged = mergeLineupSubstitute(host, lineup)
+    if (!merged) return
+    const index = groups.indexOf(host)
+    groups[index] = merged
+  })
+  return groups
+}
 
 function lineupRank(a: AbyssLineup, b: AbyssLineup) {
   return Number(b.viable) - Number(a.viable) || b.score - a.score
 }
 
-function pairLineups(firstTeams: TeamPlan[], secondTeams: TeamPlan[], limit = TOP_TEAM_COUNT) {
+function pairLineups(firstTeams: TeamPlan[], secondTeams: TeamPlan[], limit = LINEUP_CANDIDATE_COUNT) {
   const found = new Map<string, AbyssLineup>()
   firstTeams.forEach((first) => {
     secondTeams.forEach((second) => {
@@ -535,7 +628,7 @@ function planFloorTeams(
       },
     ]
   }
-  lineups = lineups.map((lineup) => ({
+  lineups = clusterLineups(lineups).map((lineup) => ({
     ...lineup,
     first: withRotations([lineup.first], firstScene)[0],
     second: withRotations([lineup.second], secondScene)[0],
@@ -669,7 +762,7 @@ function listTheaterTeams(eligible: Character[], prefer: string[], boss: boolean
   }
   forEachCombination(poolChars, 4, consider)
 
-  const teams = [...found.values()].sort((a, b) => b.score - a.score).slice(0, TOP_TEAM_COUNT)
+  const teams = clusterTeams([...found.values()].sort((a, b) => b.score - a.score))
   return teams.length > 0 ? teams : [fallback]
 }
 
