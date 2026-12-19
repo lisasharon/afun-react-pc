@@ -81,6 +81,7 @@ export default function App() {
   const [generated, setGenerated] = useState(false)
   const [abyssOpen, setAbyssOpen] = useState(false)
   const [theaterOpen, setTheaterOpen] = useState(false)
+  const [rosterOpen, setRosterOpen] = useState(true)
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(owned))
@@ -258,69 +259,84 @@ export default function App() {
       </section>
 
       <section className="panel roster">
-        <div className="toolbar">
+        <div className="panel-head">
           <h2>全部角色</h2>
-          <input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="搜索角色名"
-            aria-label="搜索角色名"
-          />
-          <label className="check">
-            <input type="checkbox" checked={onlyOwned} onChange={(event) => setOnlyOwned(event.target.checked)} />
-            只看已选
-          </label>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={useOpeningTrials}
-              onChange={(event) => setUseOpeningTrials(event.target.checked)}
-            />
-            剧诗使用开幕试用
-          </label>
-          <button type="button" className="ghost" onClick={() => setOwned([])}>清空</button>
-          <button type="button" className="primary" onClick={() => setGenerated(true)}>生成满星配队</button>
+          <button
+            type="button"
+            className="ghost fold-toggle"
+            aria-expanded={rosterOpen}
+            aria-controls="roster-details"
+            onClick={() => setRosterOpen((open) => !open)}
+          >
+            {rosterOpen ? '收起' : '展开'}
+          </button>
         </div>
+        {rosterOpen && (
+          <div id="roster-details" className="panel-body">
+            <div className="toolbar">
+              <input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="搜索角色名"
+                aria-label="搜索角色名"
+              />
+              <label className="check">
+                <input type="checkbox" checked={onlyOwned} onChange={(event) => setOnlyOwned(event.target.checked)} />
+                只看已选
+              </label>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={useOpeningTrials}
+                  onChange={(event) => setUseOpeningTrials(event.target.checked)}
+                />
+                剧诗使用开幕试用
+              </label>
+              <button type="button" className="ghost" onClick={() => setOwned([])}>清空</button>
+              <button type="button" className="primary" onClick={() => setGenerated(true)}>生成满星配队</button>
+            </div>
 
-        {ELEMENTS.map((element) => {
-          const group = visible
-            .filter((character) => character.element === element.id)
-            .sort((a, b) => b.rarity - a.rarity)
-          const allIds = CHARACTERS.filter((character) => character.element === element.id)
-          const selectedCount = allIds.filter((character) => ownedSet.has(character.id)).length
-          if (group.length === 0) return null
-          return (
-            <section key={element.id} className="element-block">
-              <header>
-                <h3 style={{ color: element.color }}>{element.name}元素</h3>
-                <span>{selectedCount} / {allIds.length}</span>
-                <button type="button" className="ghost" onClick={() => toggleElement(element.id, selectedCount !== allIds.length)}>
-                  {selectedCount === allIds.length ? '取消本元素' : '全选本元素'}
-                </button>
-              </header>
-              <div className="char-grid">
-                {group.map((character) => {
-                  const checked = ownedSet.has(character.id)
-                  return (
-                    <label key={character.id} className={checked ? 'char-card selected' : 'char-card'}>
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() => toggle(character.id)}
-                      />
-                      <Avatar character={character} />
-                      <span className="char-name">{character.name}</span>
-                      <span className="char-meta">{character.rarity}星 · {character.weapon}</span>
-                      {BANNERS.current.characters.some((item) => item.id === character.id) && <span className="pickup">本期</span>}
-                      {BANNERS.previous.characters.some((item) => item.id === character.id) && <span className="pickup">上期</span>}
-                      {BANNERS.next.characters.some((item) => item.id === character.id) && <span className="pickup">下期</span>}
-                    </label>
-                  )
-                })}
-              </div>
-            </section>
-          )
-        })}
+            {ELEMENTS.map((element) => {
+              const group = visible
+                .filter((character) => character.element === element.id)
+                .sort((a, b) => b.rarity - a.rarity)
+              const allIds = CHARACTERS.filter((character) => character.element === element.id)
+              const selectedCount = allIds.filter((character) => ownedSet.has(character.id)).length
+              if (group.length === 0) return null
+              return (
+                <section key={element.id} className="element-block">
+                  <header>
+                    <h3 style={{ color: element.color }}>{element.name}元素</h3>
+                    <span>{selectedCount} / {allIds.length}</span>
+                    <button type="button" className="ghost" onClick={() => toggleElement(element.id, selectedCount !== allIds.length)}>
+                      {selectedCount === allIds.length ? '取消本元素' : '全选本元素'}
+                    </button>
+                  </header>
+                  <div className="char-grid">
+                    {group.map((character) => {
+                      const checked = ownedSet.has(character.id)
+                      return (
+                        <label key={character.id} className={checked ? 'char-card selected' : 'char-card'}>
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggle(character.id)}
+                          />
+                          <Avatar character={character} />
+                          <span className="char-name">{character.name}</span>
+                          <span className="char-meta">{character.rarity}星 · {character.weapon}</span>
+                          {BANNERS.current.characters.some((item) => item.id === character.id) && <span className="pickup">本期</span>}
+                          {BANNERS.previous.characters.some((item) => item.id === character.id) && <span className="pickup">上期</span>}
+                          {BANNERS.next.characters.some((item) => item.id === character.id) && <span className="pickup">下期</span>}
+                        </label>
+                      )
+                    })}
+                  </div>
+                </section>
+              )
+            })}
+          </div>
+        )}
       </section>
 
       <section className="panel stats-panel">

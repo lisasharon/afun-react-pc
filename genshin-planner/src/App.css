@@ -101,8 +101,8 @@
   margin-bottom: 8px;
 }
 
-.toolbar h2 {
-  margin-right: auto;
+.roster .panel-head {
+  margin-bottom: 4px;
 }
 
 input[type="text"], .toolbar input[type="text"], .toolbar input:not([type="checkbox"]) {
