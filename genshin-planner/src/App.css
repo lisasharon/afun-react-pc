@@ -154,6 +154,10 @@ button {
   color: #b7c0ce;
 }
 
+.element-block .fold-toggle {
+  margin-right: auto;
+}
+
 .char-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));

@@ -84,6 +84,15 @@ export default function App() {
   const [rosterOpen, setRosterOpen] = useState(true)
   const [abyssTeamsOpen, setAbyssTeamsOpen] = useState(true)
   const [theaterTeamsOpen, setTheaterTeamsOpen] = useState(true)
+  const [elementOpen, setElementOpen] = useState<Record<Element, boolean>>({
+    pyro: true,
+    hydro: true,
+    anemo: true,
+    electro: true,
+    dendro: true,
+    cryo: true,
+    geo: true,
+  })
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(owned))
@@ -278,7 +287,21 @@ export default function App() {
             <div className="toolbar">
               <input
                 value={query}
-                onChange={(event) => setQuery(event.target.value)}
+                onChange={(event) => {
+                  const next = event.target.value
+                  setQuery(next)
+                  if (next.trim()) {
+                    setElementOpen({
+                      pyro: true,
+                      hydro: true,
+                      anemo: true,
+                      electro: true,
+                      dendro: true,
+                      cryo: true,
+                      geo: true,
+                    })
+                  }
+                }}
                 placeholder="搜索角色名"
                 aria-label="搜索角色名"
               />
@@ -303,36 +326,48 @@ export default function App() {
                 .sort((a, b) => b.rarity - a.rarity)
               const allIds = CHARACTERS.filter((character) => character.element === element.id)
               const selectedCount = allIds.filter((character) => ownedSet.has(character.id)).length
+              const open = elementOpen[element.id]
               if (group.length === 0) return null
               return (
                 <section key={element.id} className="element-block">
                   <header>
                     <h3 style={{ color: element.color }}>{element.name}元素</h3>
+                    <button
+                      type="button"
+                      className="ghost fold-toggle"
+                      aria-expanded={open}
+                      aria-controls={`element-${element.id}`}
+                      onClick={() => setElementOpen((current) => ({ ...current, [element.id]: !current[element.id] }))}
+                    >
+                      {open ? '收起' : '展开'}
+                    </button>
                     <span>{selectedCount} / {allIds.length}</span>
                     <button type="button" className="ghost" onClick={() => toggleElement(element.id, selectedCount !== allIds.length)}>
                       {selectedCount === allIds.length ? '取消本元素' : '全选本元素'}
                     </button>
                   </header>
-                  <div className="char-grid">
-                    {group.map((character) => {
-                      const checked = ownedSet.has(character.id)
-                      return (
-                        <label key={character.id} className={checked ? 'char-card selected' : 'char-card'}>
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() => toggle(character.id)}
-                          />
-                          <Avatar character={character} />
-                          <span className="char-name">{character.name}</span>
-                          <span className="char-meta">{character.rarity}星 · {character.weapon}</span>
-                          {BANNERS.current.characters.some((item) => item.id === character.id) && <span className="pickup">本期</span>}
-                          {BANNERS.previous.characters.some((item) => item.id === character.id) && <span className="pickup">上期</span>}
-                          {BANNERS.next.characters.some((item) => item.id === character.id) && <span className="pickup">下期</span>}
-                        </label>
-                      )
-                    })}
-                  </div>
+                  {open && (
+                    <div id={`element-${element.id}`} className="char-grid">
+                      {group.map((character) => {
+                        const checked = ownedSet.has(character.id)
+                        return (
+                          <label key={character.id} className={checked ? 'char-card selected' : 'char-card'}>
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => toggle(character.id)}
+                            />
+                            <Avatar character={character} />
+                            <span className="char-name">{character.name}</span>
+                            <span className="char-meta">{character.rarity}星 · {character.weapon}</span>
+                            {BANNERS.current.characters.some((item) => item.id === character.id) && <span className="pickup">本期</span>}
+                            {BANNERS.previous.characters.some((item) => item.id === character.id) && <span className="pickup">上期</span>}
+                            {BANNERS.next.characters.some((item) => item.id === character.id) && <span className="pickup">下期</span>}
+                          </label>
+                        )
+                      })}
+                    </div>
+                  )}
                 </section>
               )
             })}
