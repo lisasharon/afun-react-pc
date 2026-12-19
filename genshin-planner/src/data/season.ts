@@ -1,4 +1,12 @@
 export const BANNERS = {
+  current: {
+    title: '本期抽取的五星角色',
+    period: '7.3 第一期 · 2026年12月16日版本更新后 至 2027年1月5日 17:59',
+    characters: [
+      { id: 'anastasya', label: '角色活动祈愿' },
+      { id: 'danica', label: '角色活动祈愿-2' },
+    ],
+  },
   previous: {
     title: '上期抽取的五星角色',
     period: '7.2 第二期 · 2026年11月24日 18:00 至 12月15日 14:59',

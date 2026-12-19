@@ -135,7 +135,7 @@ export default function App() {
       </header>
 
       <section className="panel banners">
-        {[BANNERS.previous, BANNERS.next].map((group) => (
+        {[BANNERS.current, BANNERS.previous, BANNERS.next].map((group) => (
           <div key={group.title} className="banner-group">
             <h2>{group.title}</h2>
             <p>{group.period}</p>
@@ -301,6 +301,7 @@ export default function App() {
                       <Avatar character={character} />
                       <span className="char-name">{character.name}</span>
                       <span className="char-meta">{character.rarity}星 · {character.weapon}</span>
+                      {BANNERS.current.characters.some((item) => item.id === character.id) && <span className="pickup">本期</span>}
                       {BANNERS.previous.characters.some((item) => item.id === character.id) && <span className="pickup">上期</span>}
                       {BANNERS.next.characters.some((item) => item.id === character.id) && <span className="pickup">下期</span>}
                     </label>
