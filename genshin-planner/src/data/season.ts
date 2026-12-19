@@ -1,16 +1,24 @@
 export const BANNERS = {
-  title: '本期可抽取的五星角色',
-  version: '7.3 第一期',
-  period: '2026年12月16日版本更新后 至 2027年1月5日 17:59（服务器时间）',
-  note: '本期没有集录祈愿。角色活动祈愿与角色活动祈愿-2共用保底。限定五星不会进入常驻祈愿。',
-  featured: [
-    { id: 'anastasya', banner: '极夜初晓时', kind: '角色活动祈愿' },
-    { id: 'danica', banner: '奉星执仪', kind: '角色活动祈愿-2' },
-  ],
-  standard: ['jean', 'mona', 'keqing', 'qiqi', 'diluc', 'tighnari', 'dehya', 'mizuki'],
-  nextPhase: {
-    period: '2027年1月5日 18:00 起',
-    characters: ['nicole', 'varka'],
+  previous: {
+    title: '上期抽取的五星角色',
+    period: '7.2 第二期 · 2026年11月24日 18:00 至 12月15日 14:59',
+    characters: [
+      { id: 'zibai', label: '角色活动祈愿' },
+      { id: 'linnea', label: '角色活动祈愿-2' },
+      { id: 'mualani', label: '集录祈愿' },
+      { id: 'kinich', label: '集录祈愿' },
+      { id: 'xilonen', label: '集录祈愿' },
+      { id: 'chasca', label: '集录祈愿' },
+      { id: 'varesa', label: '集录祈愿' },
+    ],
+  },
+  next: {
+    title: '下期可能抽取的五星角色',
+    period: '7.3 第二期 · 2027年1月5日 18:00 至 1月26日 14:59',
+    characters: [
+      { id: 'nicole', label: '角色活动祈愿' },
+      { id: 'varka', label: '角色活动祈愿-2' },
+    ],
   },
 }
 

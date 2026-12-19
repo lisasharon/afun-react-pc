@@ -106,8 +106,8 @@ export default function App() {
   return (
     <div className="page">
       <header className="hero">
-        <p className="eyebrow">原神当期助手</p>
-        <h1>按元素勾选已有角色，生成深渊与剧诗配队</h1>
+        <p className="eyebrow">原神小助手</p>
+        <h1>原神小助手</h1>
         <p className="lede">
           勾选会保存在本机。配队按当前这期深境螺旋和幻想真境剧诗的机制来排，练度仍会影响能否满星。
         </p>
@@ -119,51 +119,30 @@ export default function App() {
       </header>
 
       <section className="panel banners">
-        <p className="eyebrow">{BANNERS.version}</p>
-        <h2>{BANNERS.title}</h2>
-        <p>{BANNERS.period}</p>
-        <p>{BANNERS.note}</p>
-        <div className="banner-grid">
-          {BANNERS.featured.map((item) => {
-            const character = CHARACTERS.find((entry) => entry.id === item.id)
-            if (!character) return null
-            const ownedNow = ownedSet.has(character.id)
-            return (
-              <article key={item.id} className="banner-card featured">
-                <Avatar character={character} />
-                <div>
-                  <p className="eyebrow">{item.kind}</p>
-                  <h3>{character.name}</h3>
-                  <p>{item.banner} · {ELEMENTS.find((entry) => entry.id === character.element)?.name} · {character.weapon}</p>
-                  <span className={ownedNow ? 'badge ok' : 'badge warn'}>{ownedNow ? '已持有' : '未持有'}</span>
-                </div>
-              </article>
-            )
-          })}
-        </div>
-        <h3 className="banner-subtitle">常驻与歪池也可能抽到</h3>
-        <div className="banner-grid standard">
-          {BANNERS.standard.map((id) => {
-            const character = CHARACTERS.find((entry) => entry.id === id)
-            if (!character) return null
-            const ownedNow = ownedSet.has(character.id)
-            return (
-              <article key={id} className="banner-card">
-                <Avatar character={character} />
-                <div>
-                  <h3>{character.name}</h3>
-                  <p>{ELEMENTS.find((entry) => entry.id === character.element)?.name} · {character.weapon}</p>
-                  <span className={ownedNow ? 'badge ok' : 'badge warn'}>{ownedNow ? '已持有' : '未持有'}</span>
-                </div>
-              </article>
-            )
-          })}
-        </div>
-        <p className="next-phase">
-          下一期尚未开放，预计 {BANNERS.nextPhase.period} 复刻
-          {BANNERS.nextPhase.characters.map((id) => CHARACTERS.find((entry) => entry.id === id)?.name).filter(Boolean).join('、')}
-          。
-        </p>
+        {[BANNERS.previous, BANNERS.next].map((group) => (
+          <div key={group.title} className="banner-group">
+            <h2>{group.title}</h2>
+            <p>{group.period}</p>
+            <div className="banner-grid">
+              {group.characters.map((item) => {
+                const character = CHARACTERS.find((entry) => entry.id === item.id)
+                if (!character) return null
+                const ownedNow = ownedSet.has(character.id)
+                return (
+                  <article key={item.id} className="banner-card featured">
+                    <Avatar character={character} />
+                    <div>
+                      <p className="eyebrow">{item.label}</p>
+                      <h3>{character.name}</h3>
+                      <p>{ELEMENTS.find((entry) => entry.id === character.element)?.name} · {character.weapon}</p>
+                      <span className={ownedNow ? 'badge ok' : 'badge warn'}>{ownedNow ? '已持有' : '未持有'}</span>
+                    </div>
+                  </article>
+                )
+              })}
+            </div>
+          </div>
+        ))}
       </section>
 
       <section className="season-grid">
@@ -274,7 +253,8 @@ export default function App() {
                       <Avatar character={character} />
                       <span className="char-name">{character.name}</span>
                       <span className="char-meta">{character.rarity}星 · {character.weapon}</span>
-                      {BANNERS.featured.some((item) => item.id === character.id) && <span className="pickup">本期UP</span>}
+                      {BANNERS.previous.characters.some((item) => item.id === character.id) && <span className="pickup">上期</span>}
+                      {BANNERS.next.characters.some((item) => item.id === character.id) && <span className="pickup">下期</span>}
                     </label>
                   )
                 })}

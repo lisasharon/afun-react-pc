@@ -237,8 +237,8 @@ button {
   margin-top: 16px;
 }
 
-.banner-grid.standard {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+.banner-group + .banner-group {
+  margin-top: 24px;
 }
 
 .banner-card {
@@ -267,23 +267,9 @@ button {
   margin-left: 0;
 }
 
-.banner-subtitle {
-  margin-top: 20px;
-}
-
-.next-phase {
-  margin-top: 16px;
-}
-
 .pickup {
   color: #e4c98a;
   font-size: 12px;
-}
-
-@media (max-width: 860px) {
-  .banner-grid, .banner-grid.standard {
-    grid-template-columns: 1fr;
-  }
 }
 
 @media (max-width: 860px) {
@@ -293,5 +279,31 @@ button {
 
   .team-members {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .banner-card {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 10px;
+  }
+
+  .banner-card .avatar {
+    width: 48px;
+    height: 48px;
+  }
+
+  .banner-card .eyebrow {
+    letter-spacing: 0.02em;
+    font-size: 12px;
+  }
+
+  .banner-card h3 {
+    font-size: 16px;
+  }
+
+  .banner-card p {
+    margin: 2px 0 6px;
+    font-size: 13px;
   }
 }
