@@ -139,7 +139,8 @@ export default function App() {
   const [query, setQuery] = useState('')
   const [onlyOwned, setOnlyOwned] = useState(false)
   const [useOpeningTrials, setUseOpeningTrials] = useState(true)
-  const [generated, setGenerated] = useState(false)
+  const [abyssGenerated, setAbyssGenerated] = useState(false)
+  const [theaterGenerated, setTheaterGenerated] = useState(false)
   const [abyssOpen, setAbyssOpen] = useState(false)
   const [theaterOpen, setTheaterOpen] = useState(false)
   const [rosterOpen, setRosterOpen] = useState(true)
@@ -192,10 +193,10 @@ export default function App() {
   }, [ownedSet])
 
   const pulls = useMemo(() => recommendPulls(owned), [owned])
-  const abyss = useMemo(() => (generated ? planAbyss(owned) : null), [generated, owned])
+  const abyss = useMemo(() => (abyssGenerated ? planAbyss(owned) : null), [abyssGenerated, owned])
   const theater = useMemo(
-    () => (generated ? planTheater(owned, useOpeningTrials) : null),
-    [generated, owned, useOpeningTrials],
+    () => (theaterGenerated ? planTheater(owned, useOpeningTrials) : null),
+    [theaterGenerated, owned, useOpeningTrials],
   )
 
   const toggle = (id: string) => {
@@ -470,12 +471,21 @@ export default function App() {
             type="button"
             className="primary"
             onClick={() => {
-              setGenerated(true)
+              setAbyssGenerated(true)
               setAbyssTeamsOpen(true)
+            }}
+          >
+            生成深渊满星配队
+          </button>
+          <button
+            type="button"
+            className="primary"
+            onClick={() => {
+              setTheaterGenerated(true)
               setTheaterTeamsOpen(true)
             }}
           >
-            生成满星配队
+            生成幻想满星配队
           </button>
         </div>
       </section>
@@ -504,101 +514,105 @@ export default function App() {
         </ul>
       </section>
 
-      {generated && abyss && theater && (
+      {(abyss || theater) && (
         <section className="results">
-          <article className="panel">
-            <div className="panel-head">
-              <h2>深境螺旋推荐</h2>
-              <button
-                type="button"
-                className="ghost fold-toggle"
-                aria-expanded={abyssTeamsOpen}
-                aria-controls="abyss-teams"
-                onClick={() => setAbyssTeamsOpen((open) => !open)}
-              >
-                {abyssTeamsOpen ? '收起' : '展开'}
-              </button>
-            </div>
-            {abyssTeamsOpen && (
-              <div id="abyss-teams" className="panel-body">
-                {abyss.warnings.length > 0 && (
-                  <ul className="warnings">
-                    {abyss.warnings.map((warning) => (
-                      <li key={warning}>{warning}</li>
-                    ))}
-                  </ul>
-                )}
-                <p>每套阵容都同时给出上半和下半，同一角色不会出现在两队里。推荐优先使用五星和常用四星，每层只列出最强的3套。只换一个角色的相近阵容会合并，括号里是可以替换的角色。</p>
-                {abyss.floors.map((floor) => {
-                  const viableCount = floor.lineups.filter((lineup) => lineup.viable).length
-                  const open = floorOpen[floor.floor] ?? true
-                  return (
-                    <div key={floor.floor} className="floor-plan">
-                      <div className="panel-head">
-                        <h3>
-                          第{floor.floor}层
-                          {viableCount > 0 ? ` · 最强 ${viableCount} 套可打满星` : ' · 暂无满星阵容'}
-                        </h3>
-                        <button
-                          type="button"
-                          className="ghost fold-toggle"
-                          aria-expanded={open}
-                          aria-controls={`floor-${floor.floor}-lineups`}
-                          onClick={() => setFloorOpen((current) => ({ ...current, [floor.floor]: !open }))}
-                        >
-                          {open ? '收起' : '展开'}
-                        </button>
-                      </div>
-                      {open && (
-                        <div id={`floor-${floor.floor}-lineups`}>
-                          <LineupList lineups={floor.lineups} floor={floor.floor} />
+          {abyss && (
+            <article className="panel">
+              <div className="panel-head">
+                <h2>深境螺旋推荐</h2>
+                <button
+                  type="button"
+                  className="ghost fold-toggle"
+                  aria-expanded={abyssTeamsOpen}
+                  aria-controls="abyss-teams"
+                  onClick={() => setAbyssTeamsOpen((open) => !open)}
+                >
+                  {abyssTeamsOpen ? '收起' : '展开'}
+                </button>
+              </div>
+              {abyssTeamsOpen && (
+                <div id="abyss-teams" className="panel-body">
+                  {abyss.warnings.length > 0 && (
+                    <ul className="warnings">
+                      {abyss.warnings.map((warning) => (
+                        <li key={warning}>{warning}</li>
+                      ))}
+                    </ul>
+                  )}
+                  <p>每套阵容都同时给出上半和下半，同一角色不会出现在两队里。推荐优先使用五星和常用四星，每层只列出最强的3套。只换一个角色的相近阵容会合并，括号里是可以替换的角色。</p>
+                  {abyss.floors.map((floor) => {
+                    const viableCount = floor.lineups.filter((lineup) => lineup.viable).length
+                    const open = floorOpen[floor.floor] ?? true
+                    return (
+                      <div key={floor.floor} className="floor-plan">
+                        <div className="panel-head">
+                          <h3>
+                            第{floor.floor}层
+                            {viableCount > 0 ? ` · 最强 ${viableCount} 套可打满星` : ' · 暂无满星阵容'}
+                          </h3>
+                          <button
+                            type="button"
+                            className="ghost fold-toggle"
+                            aria-expanded={open}
+                            aria-controls={`floor-${floor.floor}-lineups`}
+                            onClick={() => setFloorOpen((current) => ({ ...current, [floor.floor]: !open }))}
+                          >
+                            {open ? '收起' : '展开'}
+                          </button>
                         </div>
-                      )}
-                    </div>
-                  )
-                })}
-              </div>
-            )}
-          </article>
-
-          <article className="panel">
-            <div className="panel-head">
-              <h2>幻想真境剧诗推荐</h2>
-              <button
-                type="button"
-                className="ghost fold-toggle"
-                aria-expanded={theaterTeamsOpen}
-                aria-controls="theater-teams"
-                onClick={() => setTheaterTeamsOpen((open) => !open)}
-              >
-                {theaterTeamsOpen ? '收起' : '展开'}
-              </button>
-            </div>
-            {theaterTeamsOpen && (
-              <div id="theater-teams" className="panel-body">
-                <p>
-                  已持有且可上场 {theater.ownedEligible.length} 人
-                  {useOpeningTrials ? `，计入开幕试用后共 ${theater.eligible.length} 人` : ''}。
-                </p>
-                {theater.missingOpening.length > 0 && useOpeningTrials && (
-                  <p>未持有的开幕角色将按试用处理：{theater.missingOpening.map((item) => item.name).join('、')}。</p>
-                )}
-                {theater.warnings.length > 0 && (
-                  <ul className="warnings">
-                    {theater.warnings.map((warning) => (
-                      <li key={warning}>{warning}</li>
-                    ))}
-                  </ul>
-                )}
-                <p>每位角色有2点活力。下面按幕列出五星和常用四星里最强的3队，只换一个角色的相近队伍会合并，括号里是可以替换的角色。实战里再按活力挑选。</p>
-                <div className="act-plans">
-                  {theater.acts.map((act) => (
-                    <TeamList key={act.name} teams={act.teams} label={`${act.name} · ${act.boss}`} />
-                  ))}
+                        {open && (
+                          <div id={`floor-${floor.floor}-lineups`}>
+                            <LineupList lineups={floor.lineups} floor={floor.floor} />
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })}
                 </div>
+              )}
+            </article>
+          )}
+
+          {theater && (
+            <article className="panel">
+              <div className="panel-head">
+                <h2>幻想真境剧诗推荐</h2>
+                <button
+                  type="button"
+                  className="ghost fold-toggle"
+                  aria-expanded={theaterTeamsOpen}
+                  aria-controls="theater-teams"
+                  onClick={() => setTheaterTeamsOpen((open) => !open)}
+                >
+                  {theaterTeamsOpen ? '收起' : '展开'}
+                </button>
               </div>
-            )}
-          </article>
+              {theaterTeamsOpen && (
+                <div id="theater-teams" className="panel-body">
+                  <p>
+                    已持有且可上场 {theater.ownedEligible.length} 人
+                    {useOpeningTrials ? `，计入开幕试用后共 ${theater.eligible.length} 人` : ''}。
+                  </p>
+                  {theater.missingOpening.length > 0 && useOpeningTrials && (
+                    <p>未持有的开幕角色将按试用处理：{theater.missingOpening.map((item) => item.name).join('、')}。</p>
+                  )}
+                  {theater.warnings.length > 0 && (
+                    <ul className="warnings">
+                      {theater.warnings.map((warning) => (
+                        <li key={warning}>{warning}</li>
+                      ))}
+                    </ul>
+                  )}
+                  <p>每位角色有2点活力。下面按幕列出五星和常用四星里最强的3队，只换一个角色的相近队伍会合并，括号里是可以替换的角色。实战里再按活力挑选。</p>
+                  <div className="act-plans">
+                    {theater.acts.map((act) => (
+                      <TeamList key={act.name} teams={act.teams} label={`${act.name} · ${act.boss}`} />
+                    ))}
+                  </div>
+                </div>
+              )}
+            </article>
+          )}
         </section>
       )}
     </div>
