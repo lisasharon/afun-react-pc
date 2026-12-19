@@ -1,20 +1,49 @@
 import { useEffect, useMemo, useState } from 'react'
 import { CHARACTERS, ELEMENTS, iconUrl, type Character, type Element } from './data/characters'
 import { ABYSS, BANNERS, THEATER } from './data/season'
-import { planAbyss, planTheater, recommendPulls, type TeamPlan, type TheaterBlessingAdvice } from './lib/teams'
+import { planAbyss, planTheater, recommendPulls, type CharacterLevels, type TeamPlan, type TheaterBlessingAdvice } from './lib/teams'
 import './App.css'
 
-const STORAGE_KEY = 'genshin-owned-v1'
+const STORAGE_KEY = 'genshin-roster-v2'
+const LEGACY_OWNED_KEY = 'genshin-owned-v1'
+const LEVEL_OPTIONS = [
+  { value: 0, label: '未培养' },
+  { value: 40, label: '40级' },
+  { value: 50, label: '50级' },
+  { value: 60, label: '60级' },
+  { value: 70, label: '70级' },
+  { value: 80, label: '80级' },
+  { value: 90, label: '90级' },
+]
 
-function loadOwned(): string[] {
+function parseOwned(value: unknown) {
+  return Array.isArray(value) ? value.filter((id) => typeof id === 'string') : []
+}
+
+function parseLevels(value: unknown): CharacterLevels {
+  if (!value || typeof value !== 'object') return {}
+  return Object.fromEntries(
+    Object.entries(value as Record<string, unknown>).filter((entry): entry is [string, number] => typeof entry[1] === 'number'),
+  )
+}
+
+function loadRoster(): { owned: string[]; levels: CharacterLevels } {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return []
-    const parsed = JSON.parse(raw) as unknown
-    return Array.isArray(parsed) ? parsed.filter((id) => typeof id === 'string') : []
+    if (raw) {
+      const parsed = JSON.parse(raw) as { owned?: unknown; levels?: unknown }
+      return { owned: parseOwned(parsed.owned), levels: parseLevels(parsed.levels) }
+    }
+    const legacy = localStorage.getItem(LEGACY_OWNED_KEY)
+    if (!legacy) return { owned: [], levels: {} }
+    return { owned: parseOwned(JSON.parse(legacy) as unknown), levels: {} }
   } catch {
-    return []
+    return { owned: [], levels: {} }
   }
+}
+
+function levelLabel(level: number) {
+  return LEVEL_OPTIONS.find((item) => item.value === level)?.label ?? `${level}级`
 }
 
 function Avatar({ character }: { character: Character }) {
@@ -67,14 +96,12 @@ function BlessingAdvice({ advice }: { advice: TheaterBlessingAdvice }) {
   return (
     <div className="blessing-advice">
       <h3>辉彩祝福与反应升级</h3>
-      <p>本期主升{advice.primary}。{advice.reason}</p>
       <p>{advice.opening}</p>
       <ol className="notes">
-        {advice.upgradePath.map((step, index) => (
-          <li key={step}>{index === 2 ? `反应升级：${step}` : step}</li>
+        {advice.steps.map((step) => (
+          <li key={step}>{step}</li>
         ))}
       </ol>
-      <p>{advice.others}</p>
     </div>
   )
 }
@@ -134,7 +161,9 @@ function LineupCard({ lineup, floor, index }: { lineup: { first: TeamPlan; secon
 }
 
 export default function App() {
-  const [owned, setOwned] = useState<string[]>(() => loadOwned())
+  const [roster, setRoster] = useState(() => loadRoster())
+  const owned = roster.owned
+  const levels = roster.levels
   const [query, setQuery] = useState('')
   const [onlyOwned, setOnlyOwned] = useState(false)
   const [useOpeningTrials, setUseOpeningTrials] = useState(true)
@@ -165,8 +194,8 @@ export default function App() {
   })
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(owned))
-  }, [owned])
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ owned, levels }))
+  }, [owned, levels])
 
   const ownedSet = useMemo(() => new Set(owned), [owned])
 
@@ -192,14 +221,28 @@ export default function App() {
   }, [ownedSet])
 
   const pulls = useMemo(() => recommendPulls(owned), [owned])
-  const abyss = useMemo(() => (abyssGenerated ? planAbyss(owned) : null), [abyssGenerated, owned])
+  const abyss = useMemo(() => (abyssGenerated ? planAbyss(owned, levels) : null), [abyssGenerated, owned, levels])
   const theater = useMemo(
-    () => (theaterGenerated ? planTheater(owned, useOpeningTrials) : null),
-    [theaterGenerated, owned, useOpeningTrials],
+    () => (theaterGenerated ? planTheater(owned, useOpeningTrials, levels) : null),
+    [theaterGenerated, owned, useOpeningTrials, levels],
   )
+
+  const setOwned = (next: string[] | ((current: string[]) => string[])) => {
+    setRoster((current) => ({
+      ...current,
+      owned: typeof next === 'function' ? next(current.owned) : next,
+    }))
+  }
 
   const toggle = (id: string) => {
     setOwned((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]))
+  }
+
+  const setLevel = (id: string, level: number) => {
+    setRoster((current) => ({
+      owned: current.owned.includes(id) ? current.owned : [...current.owned, id],
+      levels: { ...current.levels, [id]: level },
+    }))
   }
 
   const toggleElement = (element: Element, checked: boolean) => {
@@ -217,7 +260,7 @@ export default function App() {
         <p className="eyebrow">原神小助手</p>
         <h1>原神小助手</h1>
         <p className="lede">
-          勾选会保存在本机。配队按当前这期深境螺旋和幻想真境剧诗的机制来排，练度仍会影响能否满星。
+          勾选和角色等级会保存在本机。配队按当前这期深境螺旋和幻想真境剧诗的机制来排，并优先使用已经培养的角色。
         </p>
         <div className="hero-meta">
           <span>已选 {owned.length} / {CHARACTERS.length}</span>
@@ -451,19 +494,36 @@ export default function App() {
                       {group.map((character) => {
                         const checked = ownedSet.has(character.id)
                         return (
-                          <label key={character.id} className={checked ? 'char-card selected' : 'char-card'}>
+                          <div
+                            key={character.id}
+                            className={checked ? 'char-card selected' : 'char-card'}
+                            onClick={() => toggle(character.id)}
+                          >
                             <input
                               type="checkbox"
                               checked={checked}
                               onChange={() => toggle(character.id)}
+                              onClick={(event) => event.stopPropagation()}
                             />
+                            <select
+                              className="char-level"
+                              aria-label={`${character.name}等级`}
+                              value={levels[character.id] ?? 90}
+                              onClick={(event) => event.stopPropagation()}
+                              onChange={(event) => setLevel(character.id, Number(event.target.value))}
+                            >
+                              {LEVEL_OPTIONS.map((option) => (
+                                <option key={option.value} value={option.value}>{option.label}</option>
+                              ))}
+                            </select>
                             <Avatar character={character} />
                             <span className="char-name">{character.name}</span>
                             <span className="char-meta">{character.rarity}星 · {character.weapon}</span>
+                            {checked && <span className="char-level-text">{levelLabel(levels[character.id] ?? 90)}</span>}
                             {BANNERS.current.characters.some((item) => item.id === character.id) && <span className="pickup">本期</span>}
                             {BANNERS.previous.characters.some((item) => item.id === character.id) && <span className="pickup">上期</span>}
                             {BANNERS.next.characters.some((item) => item.id === character.id) && <span className="pickup">下期</span>}
-                          </label>
+                          </div>
                         )
                       })}
                     </div>

@@ -39,12 +39,11 @@ export interface TheaterActPlan {
 }
 
 export interface TheaterBlessingAdvice {
-  primary: string
-  reason: string
-  upgradePath: string[]
   opening: string
-  others: string
+  steps: string[]
 }
+
+export type CharacterLevels = Record<string, number>
 
 export interface TheaterPlan {
   eligible: Character[]
@@ -75,8 +74,24 @@ function ownedSet(ids: string[]) {
   return new Set(ids)
 }
 
-function teamRoster(ids: string[]) {
-  return ids.map((id) => CHARACTER_BY_ID[id]).filter(Boolean).filter(isRecommendedForTeams)
+function levelOf(levels: CharacterLevels, id: string) {
+  return levels[id] ?? 90
+}
+
+function withLevel(character: Character, levels: CharacterLevels, trial = false): Character {
+  const level = trial ? 90 : levelOf(levels, character.id)
+  const factor = level >= 90 ? 1 : level >= 80 ? 0.9 : level >= 70 ? 0.75 : level >= 60 ? 0.55 : level >= 40 ? 0.3 : 0.15
+  return { ...character, power: Math.max(1, Math.round(character.power * factor)) }
+}
+
+function teamRoster(ids: string[], levels: CharacterLevels = {}) {
+  const owned = ids
+    .map((id) => CHARACTER_BY_ID[id])
+    .filter(Boolean)
+    .filter(isRecommendedForTeams)
+    .map((character) => withLevel(character, levels))
+  const built = owned.filter((character) => levelOf(levels, character.id) >= 60)
+  return built.length >= 8 ? built : owned
 }
 
 function rosterScore(members: Character[]) {
@@ -576,6 +591,7 @@ function pairLineups(firstTeams: TeamPlan[], secondTeams: TeamPlan[], limit = LI
 
 function planFloorTeams(
   ownedIds: string[],
+  levels: CharacterLevels,
   floor: number,
   firstTemplates: Template[],
   secondTemplates: Template[],
@@ -586,7 +602,7 @@ function planFloorTeams(
   firstScene: string,
   secondScene: string,
 ): AbyssFloorPlan {
-  const owned = teamRoster(ownedIds)
+  const owned = teamRoster(ownedIds, levels)
   const first = listViableTeams(owned, firstTemplates, firstFits, firstFallback)
   const second = listViableTeams(owned, secondTemplates, secondFits, secondFallback)
   let lineups = pairLineups(first, second)
@@ -625,10 +641,15 @@ function planFloorTeams(
   return { floor, lineups, warnings }
 }
 
-export function planAbyss(ownedIds: string[]): AbyssPlan {
-  const owned = teamRoster(ownedIds)
+export function planAbyss(ownedIds: string[], levels: CharacterLevels = {}): AbyssPlan {
+  const owned = teamRoster(ownedIds, levels)
+  const unbuilt = ownedIds.filter((id) => {
+    const character = CHARACTER_BY_ID[id]
+    return Boolean(character) && isRecommendedForTeams(character) && levelOf(levels, id) < 60
+  }).length
   const floor11 = planFloorTeams(
     ownedIds,
+    levels,
     11,
     FLOOR11_FIRST,
     FLOOR11_SECOND,
@@ -643,6 +664,7 @@ export function planAbyss(ownedIds: string[]): AbyssPlan {
   )
   const floor12 = planFloorTeams(
     ownedIds,
+    levels,
     12,
     FIRST_HALF,
     SECOND_HALF,
@@ -655,6 +677,7 @@ export function planAbyss(ownedIds: string[]): AbyssPlan {
   )
 
   const warnings = [...floor11.warnings, ...floor12.warnings]
+  if (unbuilt > 0) warnings.unshift(`已勾选的常用角色里有${unbuilt}名低于60级，深渊配队会优先使用已经培养的角色。`)
   return { floors: [floor11, floor12], warnings }
 }
 
@@ -688,13 +711,15 @@ function matchesPrefer(character: Character, prefer: string[]) {
 const THEATER_PRIORITY_ACTS = ['第10幕', '第8幕', '第9幕', '第6幕', '第3幕']
 const THEATER_BOSS_ACTS = new Set(['第3幕', '第6幕', '第8幕', '第10幕'])
 
-function theaterRoster(eligible: Character[]) {
+function theaterRoster(eligible: Character[], levels: CharacterLevels) {
   const recommended = eligible.filter(isRecommendedForTeams)
-  if (recommended.length >= 20) return recommended
+  const built = recommended.filter((item) => levelOf(levels, item.id) >= 60)
+  const pool = built.length >= 8 ? built : recommended
+  if (pool.length >= 20) return pool
   const extras = eligible
     .filter((item) => !isRecommendedForTeams(item))
     .sort((a, b) => b.power - a.power || b.rarity - a.rarity)
-  return [...recommended, ...extras]
+  return [...pool, ...extras]
 }
 
 function theaterNeedsSustain(prefer: string[], boss: boolean) {
@@ -825,74 +850,105 @@ function usableWithReserve(
   return relaxed
 }
 
-function carryPower(roster: Character[], element: Character['element']) {
-  return roster
-    .filter((item) => item.element === element && isCarry(item))
-    .reduce((sum, item) => sum + item.power, 0)
+type BlessingId = 'vaporize' | 'pyro-crystal' | 'hydro-crystal'
+
+const BLESSING_NAME: Record<BlessingId, string> = {
+  vaporize: '蒸发',
+  'pyro-crystal': '火晶',
+  'hydro-crystal': '水晶',
 }
 
-function blessingHint(members: Character[]) {
-  if (members.length === 0) return '这一幕没有可上场角色，先补足人数再考虑祝福。'
+function teamReaction(members: Character[]): BlessingId | null {
+  if (members.length === 0) return null
   const elements = new Set(members.map((item) => item.element))
   const lunar = members.some((item) => ['zibai', 'linnea', 'columbina'].includes(item.id))
-  if (lunar && elements.has('hydro') && elements.has('geo')) {
-    return '这队能打月结晶，优先吃水晶祝福。上场后记得捡水元素晶片，或直接触发月结晶。'
-  }
-  if (elements.has('pyro') && elements.has('hydro')) {
-    return '这队能打蒸发，优先吃蒸发祝福。先挂上另一种元素，再让主C触发蒸发。'
-  }
-  if (elements.has('hydro') && elements.has('geo')) {
-    return '这队能打水岩结晶，优先吃水晶祝福。打出晶片后要捡起来。'
-  }
-  if (elements.has('pyro') && elements.has('geo')) {
-    return '这队能打火岩结晶，优先吃火晶祝福。打出晶片后要捡起来。'
-  }
-  if (elements.has('pyro')) {
-    return '这队以火元素为主。敌人身上有水时可以触发蒸发；没有水的话，先保证火元素输出。'
-  }
-  if (elements.has('hydro')) {
-    return '这队以水元素为主。敌人身上有火时可以触发蒸发；有岩队友时再补水晶。'
-  }
-  return '这队以岩元素为主。先让火或水角色挂上元素，再打结晶并捡起晶片。'
+  if (lunar && elements.has('hydro') && elements.has('geo')) return 'hydro-crystal'
+  if (elements.has('pyro') && elements.has('hydro')) return 'vaporize'
+  if (elements.has('hydro') && elements.has('geo')) return 'hydro-crystal'
+  if (elements.has('pyro') && elements.has('geo')) return 'pyro-crystal'
+  if (elements.has('pyro')) return 'vaporize'
+  if (elements.has('hydro')) return 'vaporize'
+  return 'hydro-crystal'
 }
 
-function recommendBlessings(roster: Character[]): TheaterBlessingAdvice {
-  const pyro = carryPower(roster, 'pyro')
-  const hydro = carryPower(roster, 'hydro')
-  const geo = carryPower(roster, 'geo')
-  const lunar = roster.some((item) => ['zibai', 'linnea', 'columbina'].includes(item.id))
-  const hydroGeoHealer = roster.some(
-    (item) => (item.element === 'hydro' || item.element === 'geo') && item.roles.includes('healer'),
-  )
-
-  if (lunar && hydro + geo >= pyro) {
-    return {
-      primary: '水晶',
-      reason: '你有兹白、莉奈娅或哥伦比娅，水岩队能打月结晶。第8幕蕴光月守宫也更吃这条祝福。',
-      upgradePath: hydroGeoHealer
-        ? ['水晶·原态', '水晶·初阶涧石', '水晶·进阶', '水晶·极限坚汛']
-        : ['水晶·原态', '水晶·初阶岩袭', '水晶·进阶', '水晶·极限攻岩'],
-      opening: '前两幕先把蒸发、火晶、水晶的原态各点1级。第3幕前至少再把主祝福升到2级。',
-      others: '蒸发和火晶点完原态后先停，幻剧之花留给水晶升到进阶和极限。第9幕和第10幕改由火系主C上场时，再把蒸发升上去。',
-    }
+function chooseBranch(reaction: BlessingId, members: Character[]) {
+  const carry = members.length > 0 ? carryOf(members) : null
+  if (reaction === 'vaporize') return carry?.element === 'hydro' ? 'hydro' : 'pyro'
+  if (reaction === 'hydro-crystal') {
+    return members.some((item) => item.roles.includes('healer')) ? 'heal' : 'strike'
   }
+  return members.some((item) => item.roles.includes('dps')) ? 'attack' : 'strike'
+}
 
-  if (pyro >= hydro) {
-    return {
-      primary: '蒸发',
-      reason: '你的火系主C更多。第9幕和第10幕都要火元素输出，蒸发祝福能同时照顾火C和水辅。',
-      upgradePath: ['蒸发·原态', '蒸发·初阶炽燃', '蒸发·进阶', '蒸发·极限原态'],
-      opening: '前两幕先把蒸发、火晶、水晶的原态各点1级。第3幕首领前，蒸发至少升到2级。',
-      others: '火晶和水晶点完原态后先停。中后期把蒸发升到进阶，最后选极限原态，蒸发反应伤害提升50%。如果更缺范围伤害，极限可以改选极限炽燃。',
-    }
+function upgradeStep(reaction: BlessingId, level: number, branch: string) {
+  if (reaction === 'vaporize') {
+    if (level === 0) return '蒸发·原态'
+    if (level === 1) return branch === 'hydro' ? '蒸发·初阶浪涌' : '蒸发·初阶炽燃'
+    if (level === 2) return '蒸发·进阶'
+    return '蒸发·极限原态'
   }
+  if (reaction === 'hydro-crystal') {
+    if (level === 0) return '水晶·原态'
+    if (level === 1) return branch === 'heal' ? '水晶·初阶涧石' : '水晶·初阶岩袭'
+    if (level === 2) return '水晶·进阶'
+    return branch === 'heal' ? '水晶·极限坚汛' : '水晶·极限攻岩'
+  }
+  if (level === 0) return '火晶·原态'
+  if (level === 1) return branch === 'attack' ? '火晶·初阶磐轰' : '火晶·初阶岩破'
+  if (level === 2) return '火晶·进阶'
+  return branch === 'attack' ? '火晶·极限毅力' : '火晶·极限碎岩'
+}
+
+function blessingHint(
+  members: Character[],
+  reaction: BlessingId | null,
+  step: string | null,
+  alreadyMax: boolean,
+) {
+  if (members.length === 0) return '这一幕没有可上场角色，先补足人数再考虑祝福。'
+  if (!reaction) return '这一幕先保证能通关，再按后面几幕的队伍升级反应。'
+  const name = BLESSING_NAME[reaction]
+  const trigger =
+    reaction === 'vaporize'
+      ? '先挂上另一种元素，再让主C触发蒸发。'
+      : reaction === 'hydro-crystal'
+        ? '打出水岩结晶或月结晶后，记得捡起晶片。'
+        : '打出火岩结晶后，记得捡起晶片。'
+  if (alreadyMax) return `本幕吃${name}。这条已经升满，不用再升。${trigger}`
+  return `本幕上场前升级${name}：${step}。${trigger}`
+}
+
+function planActBlessings(acts: { name: string; members: Character[] }[]) {
+  const levels: Record<BlessingId, number> = {
+    vaporize: 1,
+    'pyro-crystal': 1,
+    'hydro-crystal': 1,
+  }
+  const branches: Partial<Record<BlessingId, string>> = {}
+  const steps = ['开幕先把蒸发、火晶、水晶的原态各点1级。']
+
+  const hints = acts.map((act) => {
+    const reaction = teamReaction(act.members)
+    if (!reaction || act.members.length === 0) {
+      return blessingHint(act.members, reaction, null, false)
+    }
+    if (levels[reaction] >= 4) {
+      return blessingHint(act.members, reaction, null, true)
+    }
+    const branch = branches[reaction] ?? chooseBranch(reaction, act.members)
+    if (levels[reaction] === 1) branches[reaction] = branch
+    const step = upgradeStep(reaction, levels[reaction], branch)
+    levels[reaction] += 1
+    steps.push(`${act.name}上场前：${step}`)
+    return blessingHint(act.members, reaction, step, false)
+  })
 
   return {
-    primary: '蒸发',
-    reason: '你的水系主C更多。那维莱特、玛拉妮这类角色吃蒸发和水伤，蒸发祝福比单走结晶更稳。',
-    upgradePath: ['蒸发·原态', '蒸发·初阶浪涌', '蒸发·进阶', '蒸发·极限原态'],
-    opening: '前两幕先把蒸发、火晶、水晶的原态各点1级。第3幕首领前，蒸发至少升到2级。',
-    others: '火晶和水晶点完原态后先停。中后期把蒸发升到进阶，最后选极限原态，蒸发反应伤害提升50%。如果更缺范围水伤，极限可以改选极限浪涌。',
+    advice: {
+      opening: '先按每一幕分配的角色升级对应反应。开幕三条祝福都先点到原态，之后每幕上场前，优先升级这一幕队伍能打出的那条。分支在第一次升到初阶时按该幕主C锁定。',
+      steps,
+    } satisfies TheaterBlessingAdvice,
+    hints,
   }
 }
 
@@ -916,7 +972,7 @@ function staminaNote(
   return parts.join('')
 }
 
-export function planTheater(ownedIds: string[], useOpeningTrials: boolean): TheaterPlan {
+export function planTheater(ownedIds: string[], useOpeningTrials: boolean, levels: CharacterLevels = {}): TheaterPlan {
   const owned = ownedSet(ownedIds)
   const guestSet = new Set(THEATER.guests)
   const openingSet = new Set(THEATER.opening)
@@ -925,11 +981,11 @@ export function planTheater(ownedIds: string[], useOpeningTrials: boolean): Thea
     const guestOk = guestSet.has(item.id)
     const openingTrial = useOpeningTrials && openingSet.has(item.id)
     return (owned.has(item.id) && (elementOk || guestOk)) || openingTrial
-  })
+  }).map((item) => withLevel(item, levels, useOpeningTrials && openingSet.has(item.id) && !owned.has(item.id)))
   const ownedEligible = eligible.filter((item) => owned.has(item.id))
   const missingOpening = THEATER.opening.filter((id) => !owned.has(id)).map((id) => CHARACTER_BY_ID[id])
   const warnings: string[] = []
-  const roster = theaterRoster(eligible)
+  const roster = theaterRoster(eligible, levels)
 
   if (ownedEligible.length < 8) warnings.push('简单难度至少需要8名符合条件的角色。开幕试用可以补足开幕位，但不能代替整队人数。')
   if (ownedEligible.length < 16) warnings.push('困难难度需要16名角色。当前可用人数还不够冲更高难度。')
@@ -937,9 +993,13 @@ export function planTheater(ownedIds: string[], useOpeningTrials: boolean): Thea
   if (roster.length * 2 < 40) {
     warnings.push(`每位角色只有2点活力，10幕共要上场40人次。当前可分配角色只有${roster.length}人，后面几幕可能凑不齐4人。`)
   }
+  const unbuilt = ownedEligible.filter((item) => levelOf(levels, item.id) < 60)
+  if (unbuilt.length > 0) {
+    warnings.push(`有${unbuilt.length}名可上场角色低于60级，配队会优先使用已经培养的角色。`)
+  }
 
   const vigor = new Map(roster.map((item) => [item.id, 2]))
-  const acts = THEATER.acts.map((act, actIndex) => {
+  const assigned = THEATER.acts.map((act, actIndex) => {
     const boss = THEATER_BOSS_ACTS.has(act.name)
     const priority = THEATER_PRIORITY_ACTS.includes(act.name)
     const reserved = reserveForLaterActs(actIndex, roster, vigor)
@@ -955,11 +1015,20 @@ export function planTheater(ownedIds: string[], useOpeningTrials: boolean): Thea
       name: act.name,
       boss: act.boss,
       tip: act.tip,
-      teams: [{ ...team, notes }],
+      team: { ...team, notes },
       staminaNote: staminaNote(team.members, vigor, reserved, roster),
-      blessingHint: blessingHint(team.members),
     }
   })
+
+  const blessings = planActBlessings(assigned.map((act) => ({ name: act.name, members: act.team.members })))
+  const acts = assigned.map((act, index) => ({
+    name: act.name,
+    boss: act.boss,
+    tip: act.tip,
+    teams: [act.team],
+    staminaNote: act.staminaNote,
+    blessingHint: blessings.hints[index],
+  }))
 
   const overused = roster.filter((item) => (vigor.get(item.id) ?? 0) < 0)
   if (overused.length > 0) warnings.push('有角色被分配超过2次，请重新生成。')
@@ -967,7 +1036,7 @@ export function planTheater(ownedIds: string[], useOpeningTrials: boolean): Thea
     warnings.push('有的幕次还凑不齐能打满星的4人队，通常是可上场角色或剩余活力不够。')
   }
 
-  return { eligible, ownedEligible, missingOpening, acts, warnings, blessings: recommendBlessings(roster) }
+  return { eligible, ownedEligible, missingOpening, acts, warnings, blessings: blessings.advice }
 }
 
 export function recommendPulls(ownedIds: string[]): PullAdvice[] {
