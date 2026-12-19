@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { CHARACTERS, ELEMENTS, iconUrl, type Character, type Element } from './data/characters'
 import { ABYSS, BANNERS, THEATER } from './data/season'
-import { planAbyss, planTheater, recommendPulls, type TeamPlan } from './lib/teams'
+import { planAbyss, planTheater, recommendPulls, type TeamPlan, type TheaterBlessingAdvice } from './lib/teams'
 import './App.css'
 
 const STORAGE_KEY = 'genshin-owned-v1'
@@ -60,6 +60,22 @@ function TeamCard({ team, label }: { team: TeamPlan; label: string }) {
         ))}
       </ol>
     </article>
+  )
+}
+
+function BlessingAdvice({ advice }: { advice: TheaterBlessingAdvice }) {
+  return (
+    <div className="blessing-advice">
+      <h3>辉彩祝福与反应升级</h3>
+      <p>本期主升{advice.primary}。{advice.reason}</p>
+      <p>{advice.opening}</p>
+      <ol className="notes">
+        {advice.upgradePath.map((step, index) => (
+          <li key={step}>{index === 2 ? `反应升级：${step}` : step}</li>
+        ))}
+      </ol>
+      <p>{advice.others}</p>
+    </div>
   )
 }
 
@@ -340,6 +356,14 @@ export default function App() {
                   </li>
                 ))}
               </ul>
+              <div className="blessing-list">
+                {THEATER.blessings.map((blessing) => (
+                  <p key={blessing.id}>
+                    <strong>{blessing.name} · {blessing.pair}</strong>
+                    <span>{blessing.origin}</span>
+                  </p>
+                ))}
+              </div>
             </div>
           )}
         </article>
@@ -587,6 +611,7 @@ export default function App() {
                     </ul>
                   )}
                   <p>每位角色有2点活力，每出战一次消耗1点。下面按第1幕到第10幕给出一套连贯分配：普通幕优先用较弱角色，第3、6、8、9、10幕再上强力角色。</p>
+                  <BlessingAdvice advice={theater.blessings} />
                   <div className="act-plans">
                     {theater.acts.map((act) => {
                       const team = act.teams[0]
@@ -598,6 +623,7 @@ export default function App() {
                           </h4>
                           <p className="act-tip">{act.tip}</p>
                           {team && <TeamCard team={team} label={act.name} />}
+                          <p className="stamina-note">{act.blessingHint}</p>
                           <p className="stamina-note">{act.staminaNote}</p>
                         </div>
                       )

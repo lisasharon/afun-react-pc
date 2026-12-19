@@ -35,6 +35,15 @@ export interface TheaterActPlan {
   tip: string
   teams: TeamPlan[]
   staminaNote: string
+  blessingHint: string
+}
+
+export interface TheaterBlessingAdvice {
+  primary: string
+  reason: string
+  upgradePath: string[]
+  opening: string
+  others: string
 }
 
 export interface TheaterPlan {
@@ -43,6 +52,7 @@ export interface TheaterPlan {
   missingOpening: Character[]
   acts: TheaterActPlan[]
   warnings: string[]
+  blessings: TheaterBlessingAdvice
 }
 
 export interface PullAdvice {
@@ -815,6 +825,77 @@ function usableWithReserve(
   return relaxed
 }
 
+function carryPower(roster: Character[], element: Character['element']) {
+  return roster
+    .filter((item) => item.element === element && isCarry(item))
+    .reduce((sum, item) => sum + item.power, 0)
+}
+
+function blessingHint(members: Character[]) {
+  if (members.length === 0) return '这一幕没有可上场角色，先补足人数再考虑祝福。'
+  const elements = new Set(members.map((item) => item.element))
+  const lunar = members.some((item) => ['zibai', 'linnea', 'columbina'].includes(item.id))
+  if (lunar && elements.has('hydro') && elements.has('geo')) {
+    return '这队能打月结晶，优先吃水晶祝福。上场后记得捡水元素晶片，或直接触发月结晶。'
+  }
+  if (elements.has('pyro') && elements.has('hydro')) {
+    return '这队能打蒸发，优先吃蒸发祝福。先挂上另一种元素，再让主C触发蒸发。'
+  }
+  if (elements.has('hydro') && elements.has('geo')) {
+    return '这队能打水岩结晶，优先吃水晶祝福。打出晶片后要捡起来。'
+  }
+  if (elements.has('pyro') && elements.has('geo')) {
+    return '这队能打火岩结晶，优先吃火晶祝福。打出晶片后要捡起来。'
+  }
+  if (elements.has('pyro')) {
+    return '这队以火元素为主。敌人身上有水时可以触发蒸发；没有水的话，先保证火元素输出。'
+  }
+  if (elements.has('hydro')) {
+    return '这队以水元素为主。敌人身上有火时可以触发蒸发；有岩队友时再补水晶。'
+  }
+  return '这队以岩元素为主。先让火或水角色挂上元素，再打结晶并捡起晶片。'
+}
+
+function recommendBlessings(roster: Character[]): TheaterBlessingAdvice {
+  const pyro = carryPower(roster, 'pyro')
+  const hydro = carryPower(roster, 'hydro')
+  const geo = carryPower(roster, 'geo')
+  const lunar = roster.some((item) => ['zibai', 'linnea', 'columbina'].includes(item.id))
+  const hydroGeoHealer = roster.some(
+    (item) => (item.element === 'hydro' || item.element === 'geo') && item.roles.includes('healer'),
+  )
+
+  if (lunar && hydro + geo >= pyro) {
+    return {
+      primary: '水晶',
+      reason: '你有兹白、莉奈娅或哥伦比娅，水岩队能打月结晶。第8幕蕴光月守宫也更吃这条祝福。',
+      upgradePath: hydroGeoHealer
+        ? ['水晶·原态', '水晶·初阶涧石', '水晶·进阶', '水晶·极限坚汛']
+        : ['水晶·原态', '水晶·初阶岩袭', '水晶·进阶', '水晶·极限攻岩'],
+      opening: '前两幕先把蒸发、火晶、水晶的原态各点1级。第3幕前至少再把主祝福升到2级。',
+      others: '蒸发和火晶点完原态后先停，幻剧之花留给水晶升到进阶和极限。第9幕和第10幕改由火系主C上场时，再把蒸发升上去。',
+    }
+  }
+
+  if (pyro >= hydro) {
+    return {
+      primary: '蒸发',
+      reason: '你的火系主C更多。第9幕和第10幕都要火元素输出，蒸发祝福能同时照顾火C和水辅。',
+      upgradePath: ['蒸发·原态', '蒸发·初阶炽燃', '蒸发·进阶', '蒸发·极限原态'],
+      opening: '前两幕先把蒸发、火晶、水晶的原态各点1级。第3幕首领前，蒸发至少升到2级。',
+      others: '火晶和水晶点完原态后先停。中后期把蒸发升到进阶，最后选极限原态，蒸发反应伤害提升50%。如果更缺范围伤害，极限可以改选极限炽燃。',
+    }
+  }
+
+  return {
+    primary: '蒸发',
+    reason: '你的水系主C更多。那维莱特、玛拉妮这类角色吃蒸发和水伤，蒸发祝福比单走结晶更稳。',
+    upgradePath: ['蒸发·原态', '蒸发·初阶浪涌', '蒸发·进阶', '蒸发·极限原态'],
+    opening: '前两幕先把蒸发、火晶、水晶的原态各点1级。第3幕首领前，蒸发至少升到2级。',
+    others: '火晶和水晶点完原态后先停。中后期把蒸发升到进阶，最后选极限原态，蒸发反应伤害提升50%。如果更缺范围水伤，极限可以改选极限浪涌。',
+  }
+}
+
 function staminaNote(
   members: Character[],
   vigor: Map<string, number>,
@@ -876,6 +957,7 @@ export function planTheater(ownedIds: string[], useOpeningTrials: boolean): Thea
       tip: act.tip,
       teams: [{ ...team, notes }],
       staminaNote: staminaNote(team.members, vigor, reserved, roster),
+      blessingHint: blessingHint(team.members),
     }
   })
 
@@ -885,7 +967,7 @@ export function planTheater(ownedIds: string[], useOpeningTrials: boolean): Thea
     warnings.push('有的幕次还凑不齐能打满星的4人队，通常是可上场角色或剩余活力不够。')
   }
 
-  return { eligible, ownedEligible, missingOpening, acts, warnings }
+  return { eligible, ownedEligible, missingOpening, acts, warnings, blessings: recommendBlessings(roster) }
 }
 
 export function recommendPulls(ownedIds: string[]): PullAdvice[] {
