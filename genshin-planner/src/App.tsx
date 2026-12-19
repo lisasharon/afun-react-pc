@@ -128,6 +128,7 @@ export default function App() {
   const [rosterOpen, setRosterOpen] = useState(true)
   const [abyssTeamsOpen, setAbyssTeamsOpen] = useState(true)
   const [theaterTeamsOpen, setTheaterTeamsOpen] = useState(true)
+  const [currentBannerOpen, setCurrentBannerOpen] = useState(true)
   const [elementOpen, setElementOpen] = useState<Record<Element, boolean>>({
     pyro: true,
     hydro: true,
@@ -201,30 +202,51 @@ export default function App() {
       </header>
 
       <section className="panel banners">
-        {[BANNERS.current, BANNERS.previous, BANNERS.next].map((group) => (
-          <div key={group.title} className="banner-group">
-            <h2>{group.title}</h2>
-            <p>{group.period}</p>
-            <div className="banner-grid">
-              {group.characters.map((item) => {
-                const character = CHARACTERS.find((entry) => entry.id === item.id)
-                if (!character) return null
-                const ownedNow = ownedSet.has(character.id)
-                return (
-                  <article key={item.id} className="banner-card featured">
-                    <Avatar character={character} />
-                    <div>
-                      <p className="eyebrow">{item.label}</p>
-                      <h3>{character.name}</h3>
-                      <p>{ELEMENTS.find((entry) => entry.id === character.element)?.name} · {character.weapon}</p>
-                      <span className={ownedNow ? 'badge ok' : 'badge warn'}>{ownedNow ? '已持有' : '未持有'}</span>
-                    </div>
-                  </article>
-                )
-              })}
+        {[BANNERS.current, BANNERS.previous, BANNERS.next].map((group) => {
+          const isCurrent = group.title === BANNERS.current.title
+          const open = !isCurrent || currentBannerOpen
+          return (
+            <div key={group.title} className="banner-group">
+              <div className="panel-head">
+                <h2>{group.title}</h2>
+                {isCurrent && (
+                  <button
+                    type="button"
+                    className="ghost fold-toggle"
+                    aria-expanded={currentBannerOpen}
+                    aria-controls="current-banner-details"
+                    onClick={() => setCurrentBannerOpen((value) => !value)}
+                  >
+                    {currentBannerOpen ? '收起' : '展开'}
+                  </button>
+                )}
+              </div>
+              {open && (
+                <div id={isCurrent ? 'current-banner-details' : undefined}>
+                  <p>{group.period}</p>
+                  <div className="banner-grid">
+                    {group.characters.map((item) => {
+                      const character = CHARACTERS.find((entry) => entry.id === item.id)
+                      if (!character) return null
+                      const ownedNow = ownedSet.has(character.id)
+                      return (
+                        <article key={item.id} className="banner-card featured">
+                          <Avatar character={character} />
+                          <div>
+                            <p className="eyebrow">{item.label}</p>
+                            <h3>{character.name}</h3>
+                            <p>{ELEMENTS.find((entry) => entry.id === character.element)?.name} · {character.weapon}</p>
+                            <span className={ownedNow ? 'badge ok' : 'badge warn'}>{ownedNow ? '已持有' : '未持有'}</span>
+                          </div>
+                        </article>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
-          </div>
-        ))}
+          )
+        })}
       </section>
 
       <section className="season-grid">
