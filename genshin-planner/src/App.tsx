@@ -1,0 +1,281 @@
+import { useEffect, useMemo, useState } from 'react'
+import { CHARACTERS, ELEMENTS, iconUrl, type Character, type Element } from './data/characters'
+import { ABYSS, THEATER } from './data/season'
+import { planAbyss, planTheater, type TeamPlan } from './lib/teams'
+import './App.css'
+
+const STORAGE_KEY = 'genshin-owned-v1'
+
+function loadOwned(): string[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw) as unknown
+    return Array.isArray(parsed) ? parsed.filter((id) => typeof id === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+function Avatar({ character }: { character: Character }) {
+  const [failed, setFailed] = useState(false)
+  const element = ELEMENTS.find((item) => item.id === character.element)
+  if (failed) {
+    return (
+      <span className="avatar fallback" style={{ background: element?.color }}>
+        {character.name.slice(0, 1)}
+      </span>
+    )
+  }
+  return (
+    <img
+      className="avatar"
+      src={iconUrl(character.icon)}
+      alt=""
+      onError={() => setFailed(true)}
+    />
+  )
+}
+
+function TeamCard({ team, label }: { team: TeamPlan; label: string }) {
+  return (
+    <article className="team-card">
+      <header>
+        <p className="eyebrow">{label}</p>
+        <h3>{team.name}</h3>
+        <span className={team.viable ? 'badge ok' : 'badge warn'}>{team.viable ? '可尝试满星' : '过渡配置'}</span>
+      </header>
+      <ul className="team-members">
+        {team.members.map((member) => (
+          <li key={member.id}>
+            <Avatar character={member} />
+            <span>{member.name}</span>
+          </li>
+        ))}
+      </ul>
+      <ul className="notes">
+        {team.notes.map((note) => (
+          <li key={note}>{note}</li>
+        ))}
+      </ul>
+    </article>
+  )
+}
+
+export default function App() {
+  const [owned, setOwned] = useState<string[]>(() => loadOwned())
+  const [query, setQuery] = useState('')
+  const [onlyOwned, setOnlyOwned] = useState(false)
+  const [useOpeningTrials, setUseOpeningTrials] = useState(true)
+  const [generated, setGenerated] = useState(false)
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(owned))
+  }, [owned])
+
+  const ownedSet = useMemo(() => new Set(owned), [owned])
+
+  const visible = useMemo(() => {
+    const keyword = query.trim()
+    return CHARACTERS.filter((character) => {
+      if (onlyOwned && !ownedSet.has(character.id)) return false
+      if (!keyword) return true
+      return character.name.includes(keyword)
+    })
+  }, [ownedSet, onlyOwned, query])
+
+  const abyss = useMemo(() => (generated ? planAbyss(owned) : null), [generated, owned])
+  const theater = useMemo(
+    () => (generated ? planTheater(owned, useOpeningTrials) : null),
+    [generated, owned, useOpeningTrials],
+  )
+
+  const toggle = (id: string) => {
+    setOwned((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]))
+  }
+
+  const toggleElement = (element: Element, checked: boolean) => {
+    const ids = CHARACTERS.filter((item) => item.element === element).map((item) => item.id)
+    setOwned((current) => {
+      const next = new Set(current)
+      ids.forEach((id) => (checked ? next.add(id) : next.delete(id)))
+      return [...next]
+    })
+  }
+
+  return (
+    <div className="page">
+      <header className="hero">
+        <p className="eyebrow">原神当期助手</p>
+        <h1>按元素勾选已有角色，生成深渊与剧诗配队</h1>
+        <p className="lede">
+          勾选会保存在本机。配队按当前这期深境螺旋和幻想真境剧诗的机制来排，练度仍会影响能否满星。
+        </p>
+        <div className="hero-meta">
+          <span>已选 {owned.length} / {CHARACTERS.length}</span>
+          <span>{ABYSS.period}</span>
+          <span>{THEATER.period}</span>
+        </div>
+      </header>
+
+      <section className="season-grid">
+        <article className="panel">
+          <p className="eyebrow">{ABYSS.version}</p>
+          <h2>{ABYSS.title}</h2>
+          <p>{ABYSS.blessing.name}：{ABYSS.blessing.text}</p>
+          <div className="floor-list">
+            {ABYSS.floors.map((floor) => (
+              <details key={floor.floor} open={floor.floor >= 11}>
+                <summary>第{floor.floor}层 · {floor.disorder}</summary>
+                <ul>
+                  {floor.chambers.map((chamber) => (
+                    <li key={chamber.name}>
+                      <strong>{chamber.name}</strong>
+                      <span>上半：{chamber.first}</span>
+                      <span>下半：{chamber.second}</span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            ))}
+          </div>
+        </article>
+
+        <article className="panel">
+          <p className="eyebrow">限定火、水、岩</p>
+          <h2>{THEATER.title}</h2>
+          <ul className="notes">
+            {THEATER.rules.map((rule) => (
+              <li key={rule}>{rule}</li>
+            ))}
+          </ul>
+          <div className="chip-row">
+            <span>开幕</span>
+            {THEATER.opening.map((id) => {
+              const character = CHARACTERS.find((item) => item.id === id)
+              return character ? <em key={id}>{character.name}</em> : null
+            })}
+          </div>
+          <div className="chip-row">
+            <span>特邀</span>
+            {THEATER.guests.map((id) => {
+              const character = CHARACTERS.find((item) => item.id === id)
+              return character ? <em key={id}>{character.name}</em> : null
+            })}
+          </div>
+          <ul className="act-list">
+            {THEATER.acts.map((act) => (
+              <li key={act.name}>
+                <strong>{act.name} · {act.boss}</strong>
+                <span>{act.tip}</span>
+              </li>
+            ))}
+          </ul>
+        </article>
+      </section>
+
+      <section className="panel roster">
+        <div className="toolbar">
+          <h2>全部角色</h2>
+          <input
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="搜索角色名"
+            aria-label="搜索角色名"
+          />
+          <label className="check">
+            <input type="checkbox" checked={onlyOwned} onChange={(event) => setOnlyOwned(event.target.checked)} />
+            只看已选
+          </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={useOpeningTrials}
+              onChange={(event) => setUseOpeningTrials(event.target.checked)}
+            />
+            剧诗使用开幕试用
+          </label>
+          <button type="button" className="ghost" onClick={() => setOwned([])}>清空</button>
+          <button type="button" className="primary" onClick={() => setGenerated(true)}>生成满星配队</button>
+        </div>
+
+        {ELEMENTS.map((element) => {
+          const group = visible.filter((character) => character.element === element.id)
+          const allIds = CHARACTERS.filter((character) => character.element === element.id)
+          const selectedCount = allIds.filter((character) => ownedSet.has(character.id)).length
+          if (group.length === 0) return null
+          return (
+            <section key={element.id} className="element-block">
+              <header>
+                <h3 style={{ color: element.color }}>{element.name}元素</h3>
+                <span>{selectedCount} / {allIds.length}</span>
+                <button type="button" className="ghost" onClick={() => toggleElement(element.id, selectedCount !== allIds.length)}>
+                  {selectedCount === allIds.length ? '取消本元素' : '全选本元素'}
+                </button>
+              </header>
+              <div className="char-grid">
+                {group.map((character) => {
+                  const checked = ownedSet.has(character.id)
+                  return (
+                    <label key={character.id} className={checked ? 'char-card selected' : 'char-card'}>
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggle(character.id)}
+                      />
+                      <Avatar character={character} />
+                      <span className="char-name">{character.name}</span>
+                      <span className="char-meta">{character.rarity}星 · {character.weapon}</span>
+                    </label>
+                  )
+                })}
+              </div>
+            </section>
+          )
+        })}
+      </section>
+
+      {generated && abyss && theater && (
+        <section className="results">
+          <article className="panel">
+            <h2>深境螺旋推荐</h2>
+            {abyss.warnings.length > 0 && (
+              <ul className="warnings">
+                {abyss.warnings.map((warning) => (
+                  <li key={warning}>{warning}</li>
+                ))}
+              </ul>
+            )}
+            <div className="team-grid">
+              <TeamCard team={abyss.first} label="第12层上半" />
+              <TeamCard team={abyss.second} label="第12层下半" />
+            </div>
+          </article>
+
+          <article className="panel">
+            <h2>幻想真境剧诗推荐</h2>
+            <p>
+              已持有且可上场 {theater.ownedEligible.length} 人
+              {useOpeningTrials ? `，计入开幕试用后共 ${theater.eligible.length} 人` : ''}。
+            </p>
+            {theater.missingOpening.length > 0 && useOpeningTrials && (
+              <p>未持有的开幕角色将按试用处理：{theater.missingOpening.map((item) => item.name).join('、')}。</p>
+            )}
+            {theater.warnings.length > 0 && (
+              <ul className="warnings">
+                {theater.warnings.map((warning) => (
+                  <li key={warning}>{warning}</li>
+                ))}
+              </ul>
+            )}
+            <div className="team-grid">
+              {theater.teams.map((team) => (
+                <TeamCard key={team.name} team={team} label="剧诗队伍" />
+              ))}
+            </div>
+          </article>
+        </section>
+      )}
+    </div>
+  )
+}
