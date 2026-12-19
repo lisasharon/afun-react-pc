@@ -462,7 +462,7 @@ function lineupKey(first: TeamPlan, second: TeamPlan) {
   return `${teamKey(first.members)}::${teamKey(second.members)}`
 }
 
-const TOP_TEAM_COUNT = 5
+const TOP_TEAM_COUNT = 3
 const LINEUP_CANDIDATE_COUNT = 80
 const MAX_SUBSTITUTES = 3
 
