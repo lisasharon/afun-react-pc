@@ -91,6 +91,7 @@ function greedyTeam(
   prefer: (item: Character) => number,
   name: string,
   notes: string[],
+  required: Array<(item: Character) => boolean> = [],
 ): TeamPlan {
   const available = pool.filter((item) => !used.has(item.id))
   const ranked = [...available].sort((a, b) => prefer(b) - prefer(a) || b.power - a.power)
@@ -101,12 +102,19 @@ function greedyTeam(
   }
   take((item) => item.roles.includes('dps'))
   take((item) => item.roles.includes('healer') || item.roles.includes('shielder'))
+  required.forEach((predicate) => {
+    if (!members.some(predicate)) take(predicate)
+  })
   while (members.length < 4 && members.length < ranked.length) {
     const next = ranked.find((item) => !members.includes(item))
     if (!next) break
     members.push(next)
   }
-  const complete = members.length === 4 && members.some((item) => item.roles.includes('dps')) && hasSustain(members)
+  const complete =
+    members.length === 4 &&
+    members.some((item) => item.roles.includes('dps')) &&
+    hasSustain(members) &&
+    required.every((predicate) => members.some(predicate))
   return {
     name,
     members,
@@ -114,6 +122,24 @@ function greedyTeam(
     notes: complete ? notes : [...notes, '当前勾选人数或生存位不足，这队只能作为过渡配置。'],
     viable: false,
   }
+}
+
+function ensureMember(
+  team: TeamPlan,
+  pool: Character[],
+  predicate: (item: Character) => boolean,
+  replace: (item: Character) => boolean,
+) {
+  if (team.members.some(predicate)) return team
+  const candidate = pool
+    .filter((item) => predicate(item) && !team.members.some((member) => member.id === item.id))
+    .sort((a, b) => b.power - a.power)[0]
+  if (!candidate) return team
+  const index = [...team.members].reverse().findIndex(replace)
+  if (index < 0) return team
+  const members = [...team.members]
+  members[members.length - 1 - index] = candidate
+  return { ...team, members }
 }
 
 const FIRST_HALF: Template[] = [
@@ -187,7 +213,7 @@ const FIRST_HALF: Template[] = [
       ['columbina', 'aino', 'xingqiu', 'furina'],
       ['diona', 'yaoyao', 'baizhu', 'kuki', 'kokomi'],
     ],
-    notes: ['草队可以破翼骏狮雷盾。下半若缺风系，不要把砂糖提前用掉。'],
+    notes: ['草队可以破翼骏狮雷盾，这队已经按上半三间来组。'],
   },
 ]
 
@@ -201,20 +227,22 @@ const FLOOR11_FIRST: Template[] = [
       ['odette', 'citlali', 'shenhe', 'rosaria', 'layla'],
       ['danica', 'diona', 'qiqi', 'kokomi', 'bennett', 'zhongli'],
     ],
-    notes: ['第11层全队有冰伤加成。第2间上半先用雷打满霜夜灵嗣，再换冰系输出。'],
+    notes: ['这队有冰系输出和雷元素：第1间清怪，第2间先用雷打满霜夜灵嗣，再换冰系输出，第3间继续打机关。'],
     require: (members) =>
       members.some((item) => item.element === 'cryo') && members.some((item) => item.element === 'electro'),
   },
   {
     name: '丝柯克冻伤',
-    score: 32,
+    score: 34,
     slots: [
       ['skirk', 'ayaka', 'wriothesley', 'ganyu'],
-      ['escoffier', 'furina', 'shenhe', 'mona'],
-      ['furina', 'xingqiu', 'yelan', 'mona'],
-      ['escoffier', 'charlotte', 'diona', 'kokomi', 'jean'],
+      ['fischl', 'yae', 'raiden', 'kuki', 'beidou', 'ororon', 'iansan'],
+      ['escoffier', 'furina', 'shenhe', 'mona', 'xingqiu'],
+      ['escoffier', 'kuki', 'charlotte', 'diona', 'kokomi', 'jean', 'qiqi'],
     ],
-    notes: ['冰队能吃第11层冰伤加成。第2间记得补一个雷元素角色破霜夜灵嗣。'],
+    notes: ['这队同时有冰系输出和雷元素：第1间清怪，第2间先用雷打开霜夜灵嗣，第3间继续用冰系输出。'],
+    require: (members) =>
+      members.some((item) => item.element === 'cryo') && members.some((item) => item.element === 'electro'),
   },
 ]
 
@@ -228,8 +256,10 @@ const FLOOR11_SECOND: Template[] = [
       ['durin', 'xiangling', 'bennett', 'fischl', 'yae'],
       ['bennett', 'zhongli', 'layla', 'xianyun', 'jean'],
     ],
-    notes: ['第11层全队有风伤加成。第3间下半浊水幻灵免疫水伤，不要用水系主C。'],
-    require: (members) => members.some((item) => item.element === 'anemo'),
+    notes: ['这队有风系输出，能吃第11层风伤。第3间没有水系主C，可以直接打免疫水伤的浊水幻灵。'],
+    require: (members) =>
+      members.some((item) => item.element === 'anemo') &&
+      !members.some((item) => item.element === 'hydro' && item.roles.includes('dps')),
   },
   {
     name: '火队蒸发',
@@ -238,9 +268,13 @@ const FLOOR11_SECOND: Template[] = [
       ['mavuika', 'arlecchino', 'hutao', 'lyney'],
       ['xiangling', 'bennett', 'nicole', 'durin'],
       ['xingqiu', 'yelan', 'furina', 'citlali'],
-      ['bennett', 'zhongli', 'thoma', 'xilonen'],
+      ['bennett', 'zhongli', 'thoma', 'xilonen', 'layla'],
     ],
-    notes: ['没有风系主C时，火队可以打浊水幻灵的蒸发。第2间圣骸兽建议留护盾。'],
+    notes: ['这队用火系主C打第3间浊水幻灵，后台水系只负责挂水，不站场输出。第2间有治疗或护盾应对圣骸兽。'],
+    require: (members) =>
+      members.some((item) => item.element === 'pyro' && item.roles.includes('dps')) &&
+      !members.some((item) => item.element === 'hydro' && item.roles.includes('dps')) &&
+      hasSustain(members),
   },
 ]
 
@@ -300,7 +334,7 @@ const SECOND_HALF: Template[] = [
       ['durin', 'xiangling', 'fischl', 'yae'],
       ['zhongli', 'bennett', 'xianyun', 'layla'],
     ],
-    notes: ['魈站场时间长，能吃到场上风伤加成。古岩龙蜥建议留一个护盾位。'],
+    notes: ['魈站场时间长，能吃到场上风伤加成。这队留了护盾位应对古岩龙蜥。'],
   },
 ]
 
@@ -320,10 +354,11 @@ function planHalf(
   prefer: (item: Character) => number,
   fallbackName: string,
   fallbackNotes: string[],
+  required: Array<(item: Character) => boolean> = [],
 ) {
   const matched = bestTemplate(pool, new Set(), templates)
   if (matched) return { team: matched, used: new Set(matched.members.map((item) => item.id)) }
-  const team = greedyTeam(owned, new Set(), prefer, fallbackName, fallbackNotes)
+  const team = greedyTeam(owned, new Set(), prefer, fallbackName, fallbackNotes, required)
   return { team, used: new Set(team.members.map((item) => item.id)) }
 }
 
@@ -336,16 +371,18 @@ function planFloor(
   secondPrefer: (item: Character) => number,
   firstFallback: [string, string[]],
   secondFallback: [string, string[]],
+  firstRequired: Array<(item: Character) => boolean> = [],
+  secondRequired: Array<(item: Character) => boolean> = [],
 ): AbyssFloorPlan {
   const pool = ownedSet(ownedIds)
   const owned = ownedIds.map((id) => CHARACTER_BY_ID[id]).filter(Boolean)
-  const firstPlan = planHalf(pool, owned, firstTemplates, firstPrefer, firstFallback[0], firstFallback[1])
+  const firstPlan = planHalf(pool, owned, firstTemplates, firstPrefer, firstFallback[0], firstFallback[1], firstRequired)
   const remain = new Set([...pool].filter((id) => !firstPlan.used.has(id)))
   const remainOwned = owned.filter((item) => !firstPlan.used.has(item.id))
   const secondMatched = bestTemplate(remain, new Set(), secondTemplates)
   const secondTeam =
     secondMatched ??
-    greedyTeam(remainOwned, new Set(), secondPrefer, secondFallback[0], secondFallback[1])
+    greedyTeam(remainOwned, new Set(), secondPrefer, secondFallback[0], secondFallback[1], secondRequired)
   const warnings: string[] = []
   if (owned.length < 8) warnings.push(`第${floor}层满星需要上下半各4人且不能重复，当前勾选不足8人。`)
   if (!firstPlan.team.viable) warnings.push(`第${floor}层上半还缺主C或治疗/护盾，满星会比较吃练度。`)
@@ -365,9 +402,54 @@ export function planAbyss(ownedIds: string[]): AbyssPlan {
       (item.element === 'anemo' ? 4 : 0) +
       (item.element === 'pyro' ? 2 : 0) -
       (item.element === 'hydro' && item.roles.includes('dps') ? 3 : 0),
-    ['第11层上半过渡队', ['未凑齐冰雷模板，已按冰伤加成尽量拼出上半队伍。第2间仍需要雷元素。']],
-    ['第11层下半过渡队', ['未凑齐风伤模板，已尽量留下风系或火系。第3间不要用水系主C。']],
+    ['第11层上半过渡队', ['已按第11层三间来组：上半保留冰系输出，并放入雷元素处理第2间霜夜灵嗣。']],
+    ['第11层下半过渡队', ['已按第11层三间来组：下半优先风系或火系，第3间不让水系主C站场。']],
+    [(item) => item.element === 'cryo', (item) => item.element === 'electro'],
+    [(item) => item.element === 'anemo' || (item.element === 'pyro' && item.roles.includes('dps'))],
   )
+
+  floor11.first = ensureMember(
+    floor11.first,
+    ownedIds.map((id) => CHARACTER_BY_ID[id]).filter(Boolean),
+    (item) => item.element === 'electro',
+    (item) => item.element !== 'cryo' || !item.roles.includes('dps'),
+  )
+  if (floor11.second.members.some((item) => floor11.first.members.some((member) => member.id === item.id))) {
+    const remainOwned = ownedIds
+      .map((id) => CHARACTER_BY_ID[id])
+      .filter((item) => item && !floor11.first.members.some((member) => member.id === item.id))
+    const remain = new Set(remainOwned.map((item) => item.id))
+    floor11.second =
+      bestTemplate(remain, new Set(), FLOOR11_SECOND) ??
+      greedyTeam(
+        remainOwned,
+        new Set(),
+        (item) =>
+          item.power +
+          (item.element === 'anemo' ? 4 : 0) +
+          (item.element === 'pyro' ? 2 : 0) -
+          (item.element === 'hydro' && item.roles.includes('dps') ? 3 : 0),
+        '第11层下半过渡队',
+        ['已按第11层三间来组：下半优先风系或火系，第3间不让水系主C站场。'],
+        [(item) => item.element === 'anemo' || (item.element === 'pyro' && item.roles.includes('dps'))],
+      )
+  }
+  if (floor11.second.members.some((item) => item.element === 'hydro' && item.roles.includes('dps'))) {
+    const remain = ownedIds
+      .map((id) => CHARACTER_BY_ID[id])
+      .filter((item) => item && !floor11.first.members.some((member) => member.id === item.id) && !floor11.second.members.some((member) => member.id === item.id))
+    const replacement = remain
+      .filter((item) => item.element !== 'hydro' && (item.roles.includes('dps') || item.element === 'anemo' || item.element === 'pyro'))
+      .sort((a, b) => b.power - a.power)[0]
+    if (replacement) {
+      floor11.second = {
+        ...floor11.second,
+        members: floor11.second.members.map((item) =>
+          item.element === 'hydro' && item.roles.includes('dps') ? replacement : item,
+        ),
+      }
+    }
+  }
   const floor12 = planFloor(
     ownedIds,
     12,

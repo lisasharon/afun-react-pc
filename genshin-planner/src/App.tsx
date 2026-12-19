@@ -43,7 +43,7 @@ function TeamCard({ team, label }: { team: TeamPlan; label: string }) {
       <header>
         <p className="eyebrow">{label}</p>
         <h3>{team.name}</h3>
-        <span className={team.viable ? 'badge ok' : 'badge warn'}>{team.viable ? '可尝试满星' : '过渡配置'}</span>
+        <span className={team.viable ? 'badge ok' : 'badge warn'}>{team.viable ? '可打满星' : '过渡配置'}</span>
       </header>
       <ul className="team-members">
         {team.members.map((member) => (
