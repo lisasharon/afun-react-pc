@@ -62,7 +62,7 @@ function TeamList({ teams, label }: { teams: TeamPlan[]; label: string }) {
     <div className="half-plan">
       <h4>
         {label}
-        {viableCount > 0 ? ` · 共 ${viableCount} 队可打满星` : ' · 暂无满星队伍'}
+        {viableCount > 0 ? ` · 最强 ${viableCount} 队可打满星` : ' · 暂无满星队伍'}
       </h4>
       <div className="team-list">
         {teams.map((team) => (
@@ -80,11 +80,9 @@ function LineupList({
   lineups: { first: TeamPlan; second: TeamPlan; viable: boolean }[]
   floor: number
 }) {
-  const [visible, setVisible] = useState(20)
-  const shown = lineups.slice(0, visible)
   return (
     <div className="team-list">
-      {shown.map((lineup, index) => (
+      {lineups.map((lineup, index) => (
         <LineupCard
           key={`${floor}-${lineup.first.members.map((member) => member.id).join('-')}-${lineup.second.members.map((member) => member.id).join('-')}`}
           lineup={lineup}
@@ -92,11 +90,6 @@ function LineupList({
           index={index}
         />
       ))}
-      {visible < lineups.length && (
-        <button type="button" className="ghost" onClick={() => setVisible((count) => count + 20)}>
-          再显示20套完整阵容
-        </button>
-      )}
     </div>
   )
 }
@@ -132,6 +125,10 @@ export default function App() {
     current: true,
     previous: true,
     next: true,
+  })
+  const [floorOpen, setFloorOpen] = useState<Record<number, boolean>>({
+    11: true,
+    12: true,
   })
   const [elementOpen, setElementOpen] = useState<Record<Element, boolean>>({
     pyro: true,
@@ -507,16 +504,32 @@ export default function App() {
                     ))}
                   </ul>
                 )}
-                <p>每套阵容都同时给出上半和下半，同一角色不会出现在两队里。推荐优先使用五星和常用四星。</p>
+                <p>每套阵容都同时给出上半和下半，同一角色不会出现在两队里。推荐优先使用五星和常用四星，每层只列出最强的5套。</p>
                 {abyss.floors.map((floor) => {
                   const viableCount = floor.lineups.filter((lineup) => lineup.viable).length
+                  const open = floorOpen[floor.floor] ?? true
                   return (
                     <div key={floor.floor} className="floor-plan">
-                      <h3>
-                        第{floor.floor}层
-                        {viableCount > 0 ? ` · 共 ${viableCount} 套可打满星` : ' · 暂无满星阵容'}
-                      </h3>
-                      <LineupList lineups={floor.lineups} floor={floor.floor} />
+                      <div className="panel-head">
+                        <h3>
+                          第{floor.floor}层
+                          {viableCount > 0 ? ` · 最强 ${viableCount} 套可打满星` : ' · 暂无满星阵容'}
+                        </h3>
+                        <button
+                          type="button"
+                          className="ghost fold-toggle"
+                          aria-expanded={open}
+                          aria-controls={`floor-${floor.floor}-lineups`}
+                          onClick={() => setFloorOpen((current) => ({ ...current, [floor.floor]: !open }))}
+                        >
+                          {open ? '收起' : '展开'}
+                        </button>
+                      </div>
+                      {open && (
+                        <div id={`floor-${floor.floor}-lineups`}>
+                          <LineupList lineups={floor.lineups} floor={floor.floor} />
+                        </div>
+                      )}
                     </div>
                   )
                 })}
@@ -553,7 +566,7 @@ export default function App() {
                     ))}
                   </ul>
                 )}
-                <p>每位角色有2点活力。下面按幕列出五星和常用四星能组成的全部满星队伍，实战里再按活力挑选。</p>
+                <p>每位角色有2点活力。下面按幕列出五星和常用四星里最强的5队，实战里再按活力挑选。</p>
                 <div className="act-plans">
                   {theater.acts.map((act) => (
                     <TeamList key={act.name} teams={act.teams} label={`${act.name} · ${act.boss}`} />

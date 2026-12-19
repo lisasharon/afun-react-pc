@@ -461,22 +461,38 @@ function lineupKey(first: TeamPlan, second: TeamPlan) {
   return `${teamKey(first.members)}::${teamKey(second.members)}`
 }
 
-function pairLineups(firstTeams: TeamPlan[], secondTeams: TeamPlan[]) {
+const TOP_TEAM_COUNT = 5
+
+function lineupRank(a: AbyssLineup, b: AbyssLineup) {
+  return Number(b.viable) - Number(a.viable) || b.score - a.score
+}
+
+function pairLineups(firstTeams: TeamPlan[], secondTeams: TeamPlan[], limit = TOP_TEAM_COUNT) {
   const found = new Map<string, AbyssLineup>()
   firstTeams.forEach((first) => {
     secondTeams.forEach((second) => {
       if (overlaps(first, second)) return
       const key = lineupKey(first, second)
       if (found.has(key)) return
-      found.set(key, {
+      const lineup = {
         first,
         second,
         score: first.score + second.score,
         viable: first.viable && second.viable && first.members.length === 4 && second.members.length === 4,
-      })
+      }
+      if (found.size < limit) {
+        found.set(key, lineup)
+        return
+      }
+      const ranked = [...found.entries()].sort((a, b) => lineupRank(a[1], b[1]))
+      const worst = ranked[ranked.length - 1]
+      if (lineupRank(lineup, worst[1]) < 0) {
+        found.delete(worst[0])
+        found.set(key, lineup)
+      }
     })
   })
-  return [...found.values()].sort((a, b) => Number(b.viable) - Number(a.viable) || b.score - a.score)
+  return [...found.values()].sort(lineupRank)
 }
 
 function planFloorTeams(
@@ -492,16 +508,13 @@ function planFloorTeams(
   secondScene: string,
 ): AbyssFloorPlan {
   const owned = teamRoster(ownedIds)
-  const first = withRotations(listViableTeams(owned, firstTemplates, firstFits, firstFallback), firstScene)
-  const second = withRotations(listViableTeams(owned, secondTemplates, secondFits, secondFallback), secondScene)
+  const first = listViableTeams(owned, firstTemplates, firstFits, firstFallback)
+  const second = listViableTeams(owned, secondTemplates, secondFits, secondFallback)
   let lineups = pairLineups(first, second)
   if (lineups.length === 0) {
     const remain = owned.filter((item) => !firstFallback.members.some((member) => member.id === item.id))
-    const secondFromRemain = withRotations(
-      listViableTeams(remain, secondTemplates, secondFits, secondFallback),
-      secondScene,
-    )
-    lineups = pairLineups(withRotations([firstFallback], firstScene), secondFromRemain)
+    const secondFromRemain = listViableTeams(remain, secondTemplates, secondFits, secondFallback)
+    lineups = pairLineups([firstFallback], secondFromRemain)
   }
   if (lineups.length === 0) {
     const remain = owned.filter((item) => !firstFallback.members.some((member) => member.id === item.id))
@@ -515,13 +528,18 @@ function planFloorTeams(
     )
     lineups = [
       {
-        first: withRotations([firstFallback], firstScene)[0],
-        second: withRotations([secondTeam], secondScene)[0],
+        first: firstFallback,
+        second: secondTeam,
         score: firstFallback.score + secondTeam.score,
         viable: false,
       },
     ]
   }
+  lineups = lineups.map((lineup) => ({
+    ...lineup,
+    first: withRotations([lineup.first], firstScene)[0],
+    second: withRotations([lineup.second], secondScene)[0],
+  }))
   const warnings: string[] = []
   if (owned.length < 8) warnings.push(`第${floor}层满星需要上下半各4人且不能重复。推荐只使用五星和常用四星，当前可用角色不足8人。`)
   if (!lineups.some((lineup) => lineup.viable)) warnings.push(`第${floor}层还没有凑齐上下半角色不重复的满星阵容。`)
@@ -651,7 +669,7 @@ function listTheaterTeams(eligible: Character[], prefer: string[], boss: boolean
   }
   forEachCombination(poolChars, 4, consider)
 
-  const teams = [...found.values()].sort((a, b) => b.score - a.score)
+  const teams = [...found.values()].sort((a, b) => b.score - a.score).slice(0, TOP_TEAM_COUNT)
   return teams.length > 0 ? teams : [fallback]
 }
 
